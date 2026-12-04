@@ -1,0 +1,483 @@
+// Command youbejam runs the Yoube Jam server: a LAN-only shared YouTube
+// player. mpv plays on this machine; everyone on the network controls it
+// from a browser.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"youbejam/internal/audio"
+	"youbejam/internal/bpm"
+	"youbejam/internal/hub"
+	"youbejam/internal/jumpscare"
+	"youbejam/internal/lyrics"
+	"youbejam/internal/player"
+	"youbejam/internal/room"
+	"youbejam/internal/soundboard"
+	"youbejam/internal/store"
+	"youbejam/internal/viz"
+	"youbejam/internal/ytdlp"
+	"youbejam/web"
+)
+
+func main() {
+	home, _ := os.UserHomeDir()
+	var (
+		addr      = flag.String("addr", "0.0.0.0:8765", "listen address")
+		video     = flag.Bool("video", false, "show the video in an mpv window on the host (with crossfade each track change opens a new window)")
+		maxHeight = flag.Int("max-height", 720, "max video height mpv fetches")
+		ytdlPath  = flag.String("ytdlp", "", "path to yt-dlp (default: search PATH and ~/.local/bin)")
+		jsRuntime = flag.String("js-runtime", "node", "JS runtime for yt-dlp search/lookup and as playback fallback (empty to skip)")
+		sink      = flag.String("sink", "@DEFAULT_AUDIO_SINK@", "wpctl target for volume control")
+		eqDir     = flag.String("eq-dir", filepath.Join(home, ".local/share/easyeffects/output"), "EasyEffects output preset directory")
+		dataDir   = flag.String("data", filepath.Join(home, ".local/share/youbejam"), "where state is saved")
+		token     = flag.String("token", "", "host token (default: random)")
+		debug     = flag.Bool("debug", false, "verbose logging")
+		mpvArgs   = flag.String("mpv-args", "", "extra mpv arguments, space separated (e.g. \"--fs --screen=1\")")
+		lyricsOn  = flag.Bool("lyrics", true, "fetch song lyrics from lrclib.net (sends artist, title and duration of the playing song)")
+		bpmOn     = flag.Bool("bpm", true, "detect track tempos (needs ffmpeg) to beat-match crossfades")
+		soundOn   = flag.Bool("soundboard", true, "soundboard: effects from myinstants.com played on the host (downloads mp3 files; needs pw-play or mpv)")
+		vizOn     = flag.Bool("viz", true, "send audio levels (captured from the host output with pw-record) so client backgrounds move with the music")
+		djOn      = flag.Bool("djeq", true, "DJ EQ: low/mid/high knobs as ffmpeg filters on the mpv decks (music only)")
+	)
+	flag.Parse()
+
+	level := slog.LevelInfo
+	if *debug {
+		level = slog.LevelDebug
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	slog.SetDefault(log)
+
+	if err := run(log, *addr, *video, *maxHeight, *ytdlPath, *jsRuntime, *sink, *eqDir, *dataDir, *token, strings.Fields(*mpvArgs), *lyricsOn, *bpmOn, *vizOn, *soundOn, *djOn); err != nil {
+		log.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func findYtdlp(flagPath string) (string, error) {
+	if flagPath != "" {
+		return flagPath, nil
+	}
+	if p, err := exec.LookPath("yt-dlp"); err == nil {
+		return p, nil
+	}
+	home, _ := os.UserHomeDir()
+	p := filepath.Join(home, ".local", "bin", "yt-dlp")
+	if st, err := os.Stat(p); err == nil && !st.IsDir() {
+		return p, nil
+	}
+	return "", errors.New("yt-dlp tidak ditemukan; pasang atau pakai -ytdlp")
+}
+
+func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsRuntime, sink, eqDir, dataDir, token string, mpvArgs []string, lyricsOn, bpmOn, vizOn, soundOn, djOn bool) error {
+	ytdlPath, err := findYtdlp(ytdlFlag)
+	if err != nil {
+		return err
+	}
+	if _, err := exec.LookPath("mpv"); err != nil {
+		return errors.New("mpv tidak ditemukan")
+	}
+	if token == "" {
+		b := make([]byte, 8)
+		_, _ = rand.Read(b)
+		token = hex.EncodeToString(b)
+	}
+	st, err := store.New(dataDir)
+	if err != nil {
+		return err
+	}
+
+	// Bind before starting mpv so a busy port doesn't leave mpv behind.
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("%w (port dipakai program lain? coba -addr 0.0.0.0:8766)", err)
+	}
+	defer ln.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	_, port, _ := net.SplitHostPort(addr)
+	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
+	if runtimeDir == "" {
+		runtimeDir = os.TempDir()
+	}
+	format := fmt.Sprintf("bv*[height<=%d]+ba/b[height<=%d]/b", maxHeight, maxHeight)
+	if !video {
+		format = "ba/b"
+	}
+	// Two mpv decks: one plays, the other preloads the next item so the two
+	// can be crossfaded.
+	var decks [2]*player.MPV
+	for i := range decks {
+		decks[i] = player.New(player.Options{
+			Socket:     filepath.Join(runtimeDir, fmt.Sprintf("youbejam-mpv-%s-%c.sock", port, 'a'+i)),
+			Video:      video,
+			Standby:    i > 0,
+			YtdlPath:   ytdlPath,
+			YtdlFormat: format,
+			// Playback without a JS runtime: yt-dlp then picks clients whose
+			// stream URLs mpv/ffmpeg can open directly (with JS, many give 403).
+			JSRuntime: "",
+			ExtraArgs: mpvArgs,
+			DJEQ:      djOn,
+			Logger:    log.With("deck", i),
+		})
+	}
+
+	yt := ytdlp.New(ytdlPath, jsRuntime)
+	var bpmSvc *bpm.Service
+	if bpmOn {
+		if ff, err := exec.LookPath("ffmpeg"); err == nil {
+			// two workers: analysis is CPU-light and runs behind queue adds
+			bpmSvc = bpm.NewService(ctx, ff, yt.AudioStream, 2, log)
+		} else {
+			log.Warn("ffmpeg tidak ditemukan, sinkron BPM mati")
+		}
+	}
+
+	var sb *soundboard.Client
+	var soundFn func(context.Context, string) error
+	var soundStop func()
+	if soundOn {
+		if sp, err := soundboard.NewPlayer(log); err == nil {
+			sb = soundboard.New(filepath.Join(dataDir, "sounds"))
+			soundFn = func(ctx context.Context, p string) error {
+				ep := sp.Epoch() // a Stop during the download cancels this press
+				fctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+				defer cancel()
+				f, err := sb.File(fctx, p)
+				if err != nil {
+					return err
+				}
+				return sp.PlayAt(ctx, f, ep)
+			}
+			soundStop = func() { sp.StopAll() }
+		} else {
+			soundOn = false
+			log.Warn("soundboard mati", "err", err)
+		}
+	}
+
+	// images and sounds the host drops here make up a jumpscare
+	scareDir := filepath.Join(dataDir, "jumpscare")
+	if err := os.MkdirAll(scareDir, 0o700); err != nil {
+		return err
+	}
+
+	// Lyrics: a room-wide manual choice per video lives in lyrics.json.
+	var lyr *lyrics.Client
+	var lyricsSet func(context.Context, string, string, int, float64) (string, error)
+	var lyricsOffset func(context.Context, string, string, string, float64, int, float64) (float64, error)
+	if lyricsOn {
+		lyr = lyrics.New()
+		if err := lyr.SetStore(filepath.Join(dataDir, "lyrics.json")); err != nil {
+			log.Warn("lyrics: pilihan lirik tidak terbaca", "err", err)
+		}
+		lyricsSet = func(ctx context.Context, videoID, mode string, id int, dur float64) (string, error) {
+			res, err := lyr.Set(ctx, videoID, mode, id, dur)
+			if err != nil {
+				return "", err
+			}
+			switch mode {
+			case lyrics.ModePick:
+				return res.Artist + " – " + res.Track, nil
+			case lyrics.ModeNone:
+				return "tanpa lirik", nil
+			}
+			return "otomatis", nil
+		}
+		lyricsOffset = lyr.SetOffset
+	}
+
+	rm := room.New(ctx, room.Config{
+		Players:          decks,
+		Video:            video,
+		Yt:               yt,
+		BPM:              bpmSvc,
+		Volume:           audio.NewVolume(sink),
+		EQ:               audio.NewEQ("easyeffects", eqDir),
+		DJ:               djOn,
+		Store:            st,
+		Log:              log,
+		RetryLoadOptions: retryOpts(jsRuntime),
+		Sound:            soundFn,
+		SoundStop:        soundStop,
+		JumpscareImage:   func(name string) bool { return jumpscare.Valid(scareDir, name) },
+		JumpscareSound:   func(name string) bool { return jumpscare.ValidSound(scareDir, name) },
+		LyricsSet:        lyricsSet,
+		LyricsOffset:     lyricsOffset,
+	})
+	h := hub.New(rm, token, log)
+	rm.SetBroadcaster(h)
+
+	for _, d := range decks {
+		go d.Run(ctx)
+	}
+	go rm.Run()
+
+	if vizOn {
+		if pw, err := exec.LookPath("pw-record"); err == nil {
+			// capture only while something plays and someone is connected
+			vs := viz.New(pw, func() bool { return rm.Playing() && h.Clients() > 0 }, h.BroadcastViz, log)
+			go vs.Run(ctx)
+		} else {
+			vizOn = false
+			log.Warn("pw-record tidak ditemukan, visualizer mati")
+		}
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/ws", h)
+	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
+		info := map[string]any{"urls": lanURLs(port), "lyrics": lyricsOn, "viz": vizOn, "soundboard": soundOn}
+		if h.IsHost(r) {
+			info["hostToken"] = token
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(info)
+	})
+	mux.HandleFunc("/api/jumpscares", func(w http.ResponseWriter, r *http.Request) {
+		if !h.IsHost(r) {
+			http.Error(w, "hanya host", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(map[string]any{"dir": scareDir, "images": jumpscare.List(scareDir), "sounds": jumpscare.Sounds(scareDir)})
+	})
+	// Open to every client: the targets are the ones who have to load it.
+	mux.HandleFunc("GET /api/jumpscare/{name}", func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("name")
+		if !jumpscare.Valid(scareDir, name) && !jumpscare.ValidSound(scareDir, name) {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFile(w, r, filepath.Join(scareDir, name))
+	})
+	if soundOn {
+		mux.HandleFunc("/api/sounds", func(w http.ResponseWriter, r *http.Request) {
+			list, err := sb.List(r.Context(), r.URL.Query().Get("q"))
+			if err != nil {
+				log.Warn("sounds", "err", err)
+				http.Error(w, "gagal mengambil daftar suara", http.StatusBadGateway)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(list)
+		})
+	}
+	if lyricsOn {
+		mux.HandleFunc("/api/lyrics", func(w http.ResponseWriter, r *http.Request) {
+			// Metadata comes from room state, never from the client, so nobody
+			// can poison the cache or steer what the host sends to LRCLIB.
+			it, ok := rm.CurrentItem()
+			if !ok {
+				http.Error(w, "tidak ada lagu", http.StatusNotFound)
+				return
+			}
+			if id := r.URL.Query().Get("videoId"); id != "" && id != it.VideoID {
+				http.Error(w, "lagu sudah berganti", http.StatusConflict)
+				return
+			}
+			res := lyr.Lookup(r.Context(), it.VideoID, it.Title, it.Channel, it.Duration)
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			_ = json.NewEncoder(w).Encode(struct {
+				VideoID string `json:"videoId"`
+				lyrics.Result
+			}{it.VideoID, res})
+		})
+		// Free-text LRCLIB search for picking lyrics by hand. The query is the
+		// only client input that reaches LRCLIB: capped, one per second per IP,
+		// and always to the fixed LRCLIB host. Picking sends only a record id.
+		searchGate := newIPGate(time.Second)
+		mux.HandleFunc("/api/lyrics/search", func(w http.ResponseWriter, r *http.Request) {
+			it, ok := rm.CurrentItem()
+			if !ok {
+				http.Error(w, "tidak ada lagu", http.StatusNotFound)
+				return
+			}
+			if id := r.URL.Query().Get("videoId"); id != "" && id != it.VideoID {
+				http.Error(w, "lagu sudah berganti", http.StatusConflict)
+				return
+			}
+			q := r.URL.Query().Get("q")
+			if len([]rune(q)) > lyrics.MaxQueryRunes {
+				http.Error(w, "kata kunci terlalu panjang", http.StatusBadRequest)
+				return
+			}
+			if !searchGate.allow(r.RemoteAddr) {
+				http.Error(w, "terlalu cepat", http.StatusTooManyRequests)
+				return
+			}
+			query, results, err := lyr.Search(r.Context(), q, it.Title, it.Channel, it.Duration)
+			if err != nil {
+				log.Warn("lyrics search", "err", err)
+				http.Error(w, "gagal mencari di LRCLIB", http.StatusBadGateway)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			_ = json.NewEncoder(w).Encode(map[string]any{"videoId": it.VideoID, "query": query, "results": results})
+		})
+	}
+	// Direct stream URL for clients whose YouTube IFrame refuses to embed the
+	// current video (error 101/150). Same rule as lyrics: the video comes from
+	// room state, so the client cannot make the host resolve arbitrary ids.
+	mux.HandleFunc("/api/videourl", func(w http.ResponseWriter, r *http.Request) {
+		it, ok := rm.CurrentItem()
+		if !ok {
+			http.Error(w, "tidak ada lagu", http.StatusNotFound)
+			return
+		}
+		if id := r.URL.Query().Get("id"); id != "" && id != it.VideoID {
+			http.Error(w, "lagu sudah berganti", http.StatusConflict)
+			return
+		}
+		u, err := yt.VideoURL(r.Context(), it.VideoID)
+		if err != nil {
+			log.Warn("videourl", "id", it.VideoID, "err", err)
+			http.Error(w, "gagal mengambil URL video", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(struct {
+			VideoID string `json:"videoId"`
+			URL     string `json:"url"`
+		}{it.VideoID, u})
+	})
+	mux.Handle("/", spa(web.FS()))
+
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	fmt.Println()
+	fmt.Println("  Yoube Jam jalan!")
+	for _, u := range lanURLs(port) {
+		fmt.Printf("  Buka di HP:   %s\n", u)
+	}
+	fmt.Printf("  Host (laptop ini): http://localhost:%s\n", port)
+	if urls := lanURLs(port); len(urls) > 0 {
+		fmt.Printf("  Host dari device lain: %s/?token=%s\n", urls[0], token)
+	}
+	fmt.Println()
+
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(sctx)
+	}()
+	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	time.Sleep(200 * time.Millisecond) // let the room save state
+	return nil
+}
+
+// spa serves static files and falls back to index.html for unknown paths.
+func spa(fsys fs.FS) http.Handler {
+	files := http.FileServerFS(fsys)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, "/")
+		if p != "" {
+			if _, err := fs.Stat(fsys, p); err == nil {
+				if strings.HasPrefix(p, "assets/") {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFileFS(w, r, fsys, "index.html")
+	})
+}
+
+// lanURLs lists http URLs for this machine's private IPv4 addresses.
+func lanURLs(port string) []string {
+	var out []string
+	ifaces, _ := net.Interfaces()
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		name := ifc.Name
+		if strings.HasPrefix(name, "docker") || strings.HasPrefix(name, "br-") ||
+			strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "virbr") {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			ipn, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip := ipn.IP.To4()
+			if ip == nil || !ip.IsPrivate() {
+				continue
+			}
+			out = append(out, fmt.Sprintf("http://%s:%s", ip, port))
+		}
+	}
+	return out
+}
+
+func retryOpts(jsRuntime string) string {
+	if jsRuntime == "" {
+		return ""
+	}
+	return "ytdl-raw-options-append=js-runtimes=" + jsRuntime
+}
+
+// ipGate lets one request per gap through for each client IP.
+type ipGate struct {
+	gap  time.Duration
+	mu   sync.Mutex
+	last map[string]time.Time
+}
+
+func newIPGate(gap time.Duration) *ipGate {
+	return &ipGate{gap: gap, last: map[string]time.Time{}}
+}
+
+func (g *ipGate) allow(remoteAddr string) bool {
+	ip, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		ip = remoteAddr
+	}
+	now := time.Now()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if now.Sub(g.last[ip]) < g.gap {
+		return false
+	}
+	for k, t := range g.last {
+		if now.Sub(t) >= g.gap {
+			delete(g.last, k)
+		}
+	}
+	g.last[ip] = now
+	return true
+}

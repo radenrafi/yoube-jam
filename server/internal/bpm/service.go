@@ -1,0 +1,183 @@
+package bpm
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"log/slog"
+	"math"
+	"os/exec"
+	"strconv"
+	"sync"
+	"time"
+)
+
+const (
+	// Long enough to span intros, breakdowns and drops: on 75 s several dance
+	// tracks had too few kick-driven windows to reach a confident vote.
+	analyzeSeconds = 150
+	analyzeTimeout = 90 * time.Second
+	retryFailedAt  = 10 * time.Minute
+)
+
+// Source opens the audio of a video as a byte stream (any container ffmpeg can
+// read from a pipe). The caller closes it.
+type Source func(ctx context.Context, videoID string) (io.ReadCloser, error)
+
+// Service detects tempos in the background, with a small worker pool, a
+// per-video cache and de-duplication of concurrent requests.
+type Service struct {
+	ctx    context.Context
+	ffmpeg string
+	src    Source
+	log    *slog.Logger
+	sem    chan struct{}
+
+	mu      sync.Mutex
+	cache   map[string]entry
+	waiters map[string][]func(float64)
+}
+
+type entry struct {
+	bpm float64 // 0 = detection failed or not confident
+	at  time.Time
+}
+
+func NewService(ctx context.Context, ffmpegPath string, src Source, workers int, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Service{
+		ctx:     ctx,
+		ffmpeg:  ffmpegPath,
+		src:     src,
+		log:     log.With("component", "bpm"),
+		sem:     make(chan struct{}, max(1, workers)),
+		cache:   map[string]entry{},
+		waiters: map[string][]func(float64){},
+	}
+}
+
+// Request reports the tempo of videoID through cb (0 = unknown). cb always
+// runs on its own goroutine, so it may block or post to another loop.
+// duration is the track length in seconds, 0 if unknown; it only picks which
+// slice of the audio is analysed.
+func (s *Service) Request(videoID string, duration float64, cb func(float64)) {
+	s.mu.Lock()
+	if e, ok := s.cache[videoID]; ok && (e.bpm > 0 || time.Since(e.at) < retryFailedAt) {
+		s.mu.Unlock()
+		go cb(e.bpm)
+		return
+	}
+	if w, running := s.waiters[videoID]; running {
+		s.waiters[videoID] = append(w, cb)
+		s.mu.Unlock()
+		return
+	}
+	s.waiters[videoID] = []func(float64){cb}
+	s.mu.Unlock()
+	go s.work(videoID, duration)
+}
+
+func (s *Service) work(videoID string, duration float64) {
+	select {
+	case s.sem <- struct{}{}:
+		defer func() { <-s.sem }()
+	case <-s.ctx.Done():
+		s.finish(videoID, 0, false)
+		return
+	}
+	bpm, err := s.detect(videoID, duration)
+	if err != nil {
+		s.log.Info("bpm detect failed", "video", videoID, "err", err)
+	} else if bpm > 0 {
+		s.log.Info("bpm detected", "video", videoID, "bpm", math.Round(bpm*10)/10)
+	}
+	s.finish(videoID, bpm, s.ctx.Err() == nil)
+}
+
+func (s *Service) finish(videoID string, bpm float64, cache bool) {
+	s.mu.Lock()
+	if cache {
+		s.cache[videoID] = entry{bpm: bpm, at: time.Now()}
+	}
+	cbs := s.waiters[videoID]
+	delete(s.waiters, videoID)
+	s.mu.Unlock()
+	for _, cb := range cbs {
+		go cb(bpm)
+	}
+}
+
+func (s *Service) detect(videoID string, duration float64) (float64, error) {
+	ctx, cancel := context.WithTimeout(s.ctx, analyzeTimeout)
+	defer cancel()
+	rc, err := s.src(ctx, videoID)
+	if err != nil {
+		return 0, fmt.Errorf("audio: %w", err)
+	}
+	defer rc.Close()
+	// skip the first bars when the track is long enough to afford it
+	start := 0.0
+	if duration >= 180 {
+		start = 20
+	} else if duration >= 100 {
+		start = 10
+	}
+	x, err := decode(ctx, s.ffmpeg, rc, start)
+	if err != nil {
+		return 0, err
+	}
+	b, conf := Estimate(x)
+	if conf < MinConfidence {
+		s.log.Info("bpm not confident", "video", videoID, "bpm", math.Round(b*10)/10, "conf", math.Round(conf*1000)/1000)
+		return 0, nil
+	}
+	return math.Round(b*10) / 10, nil
+}
+
+// decode returns mono float samples at SampleRate from the audio in src. It
+// closes src as soon as enough has been read, which stops the download.
+func decode(ctx context.Context, ffmpeg string, src io.ReadCloser, start float64) ([]float32, error) {
+	args := []string{"-v", "error", "-nostdin"}
+	if start > 0 {
+		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 1, 64))
+	}
+	args = append(args, "-t", strconv.Itoa(analyzeSeconds), "-i", "pipe:0",
+		"-vn", "-ac", "1", "-ar", strconv.Itoa(SampleRate), "-f", "f32le", "pipe:1")
+	cmd := exec.CommandContext(ctx, ffmpeg, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	cmd.Stdin = src
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	limit := int64(analyzeSeconds+5) * SampleRate * 4
+	raw, rerr := io.ReadAll(io.LimitReader(out, limit))
+	if rerr != nil {
+		_ = cmd.Process.Kill()
+	}
+	_ = src.Close() // unblocks ffmpeg's stdin copy
+	werr := cmd.Wait()
+	if len(raw) < 4*SampleRate {
+		msg := stderr.String()
+		if msg == "" && werr != nil {
+			msg = werr.Error()
+		}
+		if msg == "" {
+			msg = "no audio decoded"
+		}
+		return nil, fmt.Errorf("ffmpeg: %s", msg)
+	}
+	x := make([]float32, len(raw)/4)
+	for i := range x {
+		x[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[i*4:]))
+	}
+	return x, nil
+}

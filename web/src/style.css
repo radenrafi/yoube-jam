@@ -1,0 +1,252 @@
+@import "tailwindcss";
+
+/* Yoube Jam — Liquid Glass, dark only.
+   The room takes its colour from the playing song (AmbientBackdrop);
+   every control floats over it as glass. */
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-fg: var(--accent-fg);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Segoe UI Variable Text", "Segoe UI",
+    system-ui, Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --ease-glass: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-drop: cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+
+:root {
+  --bg: #0b0a10;
+  --fg: #f5f5f7;
+  --muted: rgb(235 235 245 / 0.64);
+  --faint: rgb(235 235 245 / 0.5);
+  --line: rgb(255 255 255 / 0.1);
+  /* rose from the app icon: icons, progress, selection */
+  --accent: #fb4d6d;
+  /* filled controls that carry white text (4.7:1) */
+  --accent-fill: #e11d48;
+  --accent-fg: #ffffff;
+  color-scheme: dark;
+}
+
+html {
+  background: var(--bg);
+}
+/* body stays transparent: the fixed ambient backdrop (z -10) must show through */
+html,
+body {
+  color: var(--fg);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv11", "ss01";
+}
+
+::selection {
+  background: rgb(244 63 94 / 0.45);
+  color: #fff;
+}
+input,
+textarea {
+  caret-color: var(--accent);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.16);
+  border: 3px solid transparent;
+  border-radius: 99px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid rgb(255 255 255 / 0.9);
+    outline-offset: 2px;
+  }
+}
+
+/* ---------- materials ---------- */
+
+/* Regular glass: panels, mini-player, tab bar. */
+@utility glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.11), rgb(255 255 255 / 0.05));
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.14),
+    0 16px 40px -16px rgb(0 0 0 / 0.55);
+}
+
+/* Dock glass: mini-player and tab capsule float over scrolling text. */
+@utility glass-dock {
+  background: linear-gradient(180deg, rgb(52 48 62 / 0.74), rgb(30 28 38 / 0.82));
+  -webkit-backdrop-filter: blur(36px) saturate(190%);
+  backdrop-filter: blur(36px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.14),
+    0 16px 40px -16px rgb(0 0 0 / 0.6);
+}
+
+/* Thick glass: full-screen sheet, dialogs, toasts. Reads over anything. */
+@utility glass-thick {
+  background: linear-gradient(180deg, rgb(40 36 48 / 0.72), rgb(20 18 26 / 0.82));
+  -webkit-backdrop-filter: blur(48px) saturate(200%);
+  backdrop-filter: blur(48px) saturate(200%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.12),
+    0 24px 64px -20px rgb(0 0 0 / 0.7);
+}
+
+/* Clear glass: small controls sitting on top of video. */
+@utility glass-clear {
+  background: rgb(20 20 24 / 0.38);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
+}
+
+/* A lit fill for a row/field inside glass (no second backdrop). */
+@utility fill-glass {
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.1);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: rgb(34 31 42 / 0.94);
+  }
+  .glass-thick {
+    background: rgb(24 22 30 / 0.97);
+  }
+  .glass-dock {
+    background: rgb(34 31 42 / 0.96);
+  }
+  .glass-clear {
+    background: rgb(20 20 24 / 0.8);
+  }
+}
+
+/* Buttons step on hover and press on click. */
+@utility press {
+  transition:
+    transform 0.25s var(--ease-drop),
+    background-color 0.2s ease,
+    color 0.2s ease,
+    opacity 0.2s ease;
+  &:active:not(:disabled) {
+    transform: scale(0.93);
+    transition-duration: 0.08s;
+  }
+}
+
+/* ---------- sliders ---------- */
+
+input[type="range"].slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 28px;
+  cursor: pointer;
+  --pct: 0%;
+  --fill: #fff;
+}
+input[type="range"].slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+input[type="range"].slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--fill) var(--pct), rgb(255 255 255 / 0.16) var(--pct));
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+}
+input[type="range"].slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.35),
+    inset 0 -1px 1px rgb(0 0 0 / 0.08);
+  transition: transform 0.25s var(--ease-drop);
+}
+input[type="range"].slider:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+input[type="range"].slider::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.16);
+}
+input[type="range"].slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--fill);
+}
+input[type="range"].slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+}
+
+/* Scrubber: thin at rest, thumb grows in on hover / drag. */
+input[type="range"].slider.scrub::-webkit-slider-thumb {
+  transform: scale(0.6);
+}
+input[type="range"].slider.scrub:hover::-webkit-slider-thumb,
+input[type="range"].slider.scrub:focus-visible::-webkit-slider-thumb {
+  transform: scale(0.9);
+}
+input[type="range"].slider.scrub:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* queue row while being dragged */
+.drag-lift {
+  background: rgb(44 40 54 / 0.92);
+  border-radius: 18px;
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.6), inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
+}

@@ -1,0 +1,10 @@
+bin/
+web/node_modules/
+server/web/dist/*
+!server/web/dist/index.html
+
+# Local tooling (not part of the app)
+.claude/settings.local.json
+.claude/skills/
+.impeccable/
+graphify-out/
