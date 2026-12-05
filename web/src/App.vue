@@ -12,9 +12,12 @@ import QueuePanel from './components/QueuePanel.vue'
 import SearchPanel from './components/SearchPanel.vue'
 import SoundboardPanel from './components/SoundboardPanel.vue'
 import ChatPanel from './components/ChatPanel.vue'
+import ChristmasBurst from './components/ChristmasBurst.vue'
+import FestiveTrim from './components/FestiveTrim.vue'
 import Icon from './components/Icon.vue'
 import TabBar, { type TabDef } from './components/TabBar.vue'
 import VoteBanner from './components/VoteBanner.vue'
+import { motionOK } from './composables/festive'
 import { useMedia } from './composables/media'
 import { loadSoundInfo, soundboardAvailable } from './composables/sounds'
 import { useRoom } from './stores/room'
@@ -97,6 +100,23 @@ watch(isLg, (lg) => {
 
 const auditOpen = ref(false)
 
+// Christmas theme (host switch, whole room): swaps the colour tokens in
+// style.css, marks lights still when this device opted out, and puts a hat on
+// the favicon.
+const christmas = computed(() => !!room.state?.christmas)
+const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+const plainIcon = iconLink?.href ?? ''
+const xmasIcon =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect y='4' width='28' height='28' rx='7' fill='%23c8102e'/%3E%3Cpath d='M10.5 12v13l10-6.5z' fill='white'/%3E%3Cpath d='M15 7.5C17 2.5 24 0 28.5 4.5L26 9z' fill='%23e0233a'/%3E%3Crect x='13' y='6.5' width='15' height='4.5' rx='2.25' fill='%23f4f8ff'/%3E%3Ccircle cx='29' cy='5' r='2.6' fill='%23f4f8ff'/%3E%3C/svg%3E"
+watchEffect(() => {
+  const root = document.documentElement
+  if (christmas.value) root.dataset.theme = 'christmas'
+  else delete root.dataset.theme
+  if (christmas.value && !motionOK.value) root.dataset.festive = 'still'
+  else delete root.dataset.festive
+  if (iconLink) iconLink.href = christmas.value ? xmasIcon : plainIcon
+})
+
 // chat counts as read only while its tab is really on screen
 const pageHidden = ref(document.hidden)
 const onVisibility = () => (pageHidden.value = document.hidden)
@@ -145,14 +165,15 @@ function rename() {
 </script>
 
 <template>
-  <AmbientBackdrop />
+  <AmbientBackdrop :active="isLg || !sheetOpen" />
 
   <div
     class="lg:grid lg:h-dvh lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[minmax(0,1fr)] lg:gap-3 lg:p-3 xl:grid-cols-[320px_minmax(0,1fr)_380px] xl:gap-4 xl:p-4"
   >
     <!-- xl: queue column -->
-    <aside v-if="isXl" class="glass flex min-h-0 flex-col overflow-hidden rounded-[28px]" aria-label="Antrian">
-      <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-4 pt-5">
+    <aside v-if="isXl" class="glass relative flex min-h-0 flex-col overflow-hidden rounded-[28px]" aria-label="Antrian">
+      <FestiveTrim cap lights />
+      <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-4" :class="christmas ? 'pt-8' : 'pt-5'">
         <QueuePanel @search="goSearch" />
       </div>
     </aside>
@@ -171,6 +192,7 @@ function rename() {
         class="glass sticky top-0 z-20 rounded-b-[22px] px-4 pt-[env(safe-area-inset-top)]"
       >
         <AppHeader @rename="rename" />
+        <FestiveTrim lights hang="below" />
       </header>
 
       <div
@@ -181,8 +203,9 @@ function rename() {
         Terputus dari host, mencoba menyambung lagi…
       </div>
 
-      <section class="lg:glass lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:rounded-[28px]">
-        <div v-if="isLg" class="shrink-0 p-3">
+      <section class="lg:glass lg:relative lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:rounded-[28px]">
+        <FestiveTrim v-if="isLg" cap lights />
+        <div v-if="isLg" class="shrink-0 p-3" :class="christmas ? 'pt-8' : ''">
           <TabBar variant="segmented" :tabs="tabs" :model-value="activeTab" @update:model-value="setTab" />
         </div>
         <div
@@ -218,6 +241,7 @@ function rename() {
   </div>
 
   <VoteBanner />
+  <ChristmasBurst v-if="christmas" />
 
   <!-- toasts (below the vote banner on mobile while one is running) -->
   <div

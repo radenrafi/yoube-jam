@@ -108,6 +108,7 @@ export interface State {
   nextSync: number | null // speed ratio the next item gets, null = no shift
   voteMode: boolean // guests' playback commands go through a vote
   vote: Vote | null
+  christmas: boolean // room-wide Christmas theme (host switch)
 }
 
 export interface Video {
@@ -203,6 +204,7 @@ export interface Commands {
   prev: undefined
   'vote.cast': { id: string; yes: boolean }
   'voteMode.set': { on: boolean }
+  'christmas.set': { on: boolean }
   'volume.set': { level: number }
   'volume.mute': { muted: boolean }
   'crossfade.set': { seconds: number }

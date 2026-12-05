@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Commands } from '../api/protocol'
+import { festiveMotion } from '../composables/festive'
 import { showViz, vizAvailable } from '../composables/viz'
 import { useRoom } from '../stores/room'
 import { fmtFreq, throttle } from '../util'
@@ -161,8 +162,8 @@ const fmtGain = (g: number) => (g > 0 ? '+' : '') + g.toFixed(Math.abs(g) < 10 ?
     </section>
 
     <!-- Tampilan: per perangkat, tidak mengubah apa pun di host -->
-    <section v-if="vizAvailable" class="py-5">
-      <label class="flex items-center justify-between gap-4 px-1">
+    <section v-if="vizAvailable || room.state?.christmas" class="space-y-4 py-5">
+      <label v-if="vizAvailable" class="flex items-center justify-between gap-4 px-1">
         <span class="min-w-0">
           <span class="block text-[15px] font-medium">Latar bergerak</span>
           <span class="block text-[13px] leading-relaxed text-muted">
@@ -170,6 +171,16 @@ const fmtGain = (g: number) => (g > 0 ? '+' : '') + g.toFixed(Math.abs(g) < 10 ?
           </span>
         </span>
         <Toggle v-model="showViz" label="Latar bergerak" />
+      </label>
+      <label v-if="room.state?.christmas" class="flex items-center justify-between gap-4 px-1">
+        <span class="min-w-0">
+          <span class="block text-[15px] font-medium">Animasi Natal</span>
+          <span class="block text-[13px] leading-relaxed text-muted">
+            Salju, lampu berkedip, dan konfeti saat lagu ditambah. Matikan kalau HP terasa berat. Hanya berlaku di
+            perangkat ini.
+          </span>
+        </span>
+        <Toggle v-model="festiveMotion" label="Animasi Natal" />
       </label>
     </section>
 

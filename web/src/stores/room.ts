@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { AuditEntry, ChatMessage, CommandType, Commands, LockKey, ServerMessage, State, SearchResult, ToastKind } from '../api/protocol'
 import { Socket, wsURL } from '../api/ws'
+import { noticeFestive } from '../composables/festive'
 import { receiveScare } from '../composables/jumpscare'
 import { startPresence } from '../composables/presence'
 import { pushViz } from '../composables/viz'
@@ -148,7 +149,10 @@ export const useRoom = defineStore('room', () => {
         state.value = m.payload
         break
       case 'patch':
-        if (state.value) state.value = { ...state.value, ...m.payload }
+        if (state.value) {
+          noticeFestive(state.value, m.payload, name.value)
+          state.value = { ...state.value, ...m.payload }
+        }
         break
       case 'pong': {
         const t1 = Date.now()

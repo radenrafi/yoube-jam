@@ -104,7 +104,7 @@ function toggle() {
         <Icon name="prev" :size="28" />
       </button>
       <button
-        class="press flex h-16 w-16 items-center justify-center rounded-full bg-accent-fill text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_10px_30px_-8px_rgb(225_29_72/0.7)] hover:scale-105 disabled:opacity-40"
+        class="press flex h-16 w-16 items-center justify-center rounded-full bg-accent-fill text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_10px_30px_-8px_var(--play-glow)] hover:scale-105 disabled:opacity-40"
         :disabled="!canPlay || (!cur && !room.state?.queue.length)"
         :aria-label="status === 'playing' ? 'Jeda' : 'Putar'"
         @click="toggle"

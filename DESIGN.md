@@ -333,6 +333,18 @@ The stage in a full-screen sheet with its own contained ambient backdrop, a 40 b
 ### List Row
 Queue, search, recent and member rows: 18px radius, 6px padding, 72 by 44px (queue) or 80 by 48px (search) thumbnail at 10px radius, 15px title that wraps in full (never clamped or truncated), 13px muted meta. View counts sit in the meta line as a 13px eye icon plus a compact id-ID number ("2,1 M"); the now-playing line spells it out ("2,1 M x ditonton"). Hover and focus-within light a 6% white wash; on hover-capable devices row actions fade in over a gradient at the right edge, on touch they are always visible.
 
+## Seasonal: Christmas ("Pesta Penuh")
+
+A room-wide theme the host switches on in "Kontrol host" (`State.christmas`, persisted). Each device can turn its motion off ("Animasi Natal" in Audio, `yoube.festive`). It sets `<html data-theme="christmas">`, and every rule above still holds except where named here.
+
+- **Accent:** `rose` becomes Christmas red `#ff5a5f` and `rose-fill` becomes `#c8102e` (white text 5.9:1). They are used only where the rose was: play, progress, selection, toggle-on. The play button's glow turns gold (`--play-glow`).
+- **Idle room:** red, pine and gold glows (`--idle-1..3`), never violet. The scrim is unchanged.
+- **Decoration tokens:** `--xmas-red`, `--xmas-green`, `--xmas-gold`, `--xmas-white` and `--snow`. They are for decoration only (bulbs, the Santa hat, confetti) and never go on a control. Decoration has no filter and no backdrop-filter (No Glass on Glass still applies) and never takes pointer events.
+- **Snow** falls on its own canvas above the scrim, inside the backdrop, so the glass blurs it. It gusts and swirls on the kick while music plays. It is the theme's focal motion.
+- **Light strings** sit along the top of the glass panels, under a snow drift on the rim. While idle, the bulbs run a CSS opacity chase. With the host's audio levels, each colour group follows one band (`festive.ts` writes `--b0..3`).
+- **Confetti** bursts only for meaningful events: a new song starts (two cannons from the bottom corners), you add a song (from your tap), or someone else adds one (a small shower). At most 140 pieces.
+- **Reduced motion or opt-out:** a still flurry, lit static bulbs, no bursts. The colours stay.
+
 ## Do's and Don'ts
 
 ### Do:

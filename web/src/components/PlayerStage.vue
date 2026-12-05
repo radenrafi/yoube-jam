@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
     "
     :style="dy ? { transform: `translateY(${dy}px)` } : undefined"
   >
-    <AmbientBackdrop v-if="sheet" contained />
+    <AmbientBackdrop v-if="sheet" contained :active="open" />
     <div
       :class="
         sheet

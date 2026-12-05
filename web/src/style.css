@@ -31,7 +31,38 @@
   /* filled controls that carry white text (4.7:1) */
   --accent-fill: #e11d48;
   --accent-fg: #ffffff;
+  /* the same two accents as channels, for alpha mixes: rgb(var(--accent-rgb) / 0.5) */
+  --accent-rgb: 251 77 109;
+  --accent-fill-rgb: 225 29 72;
+  /* the glow under the 64px play button */
+  --play-glow: rgb(225 29 72 / 0.7);
+  /* idle room (nothing playing): rose and deep night, never violet */
+  --idle-1: rgb(225 29 72 / 0.42);
+  --idle-2: rgb(30 64 175 / 0.32);
+  --idle-3: rgb(190 18 60 / 0.28);
+  /* Christmas decoration only (bulbs, hat, confetti): never on a control */
+  --xmas-red: #e0233a;
+  --xmas-green: #22a35a;
+  --xmas-gold: #f5c451;
+  --xmas-white: #fff4d6;
+  --snow: #f4f8ff;
   color-scheme: dark;
+}
+
+/* Christmas theme, switched on by the host for the whole room (State.christmas).
+   The accent turns Christmas red under the same rule as the rose: only play,
+   progress, selection and toggle-on. Gold lights the play button. */
+:root[data-theme="christmas"] {
+  --accent: #ff5a5f;
+  --accent-rgb: 255 90 95;
+  /* white text on it: 5.9:1 */
+  --accent-fill: #c8102e;
+  --accent-fill-rgb: 200 16 46;
+  --play-glow: rgb(245 196 81 / 0.55);
+  /* idle room: red, pine and gold */
+  --idle-1: rgb(200 16 46 / 0.4);
+  --idle-2: rgb(22 101 52 / 0.34);
+  --idle-3: rgb(217 119 6 / 0.22);
 }
 
 html {
@@ -49,7 +80,7 @@ body {
 }
 
 ::selection {
-  background: rgb(244 63 94 / 0.45);
+  background: rgb(var(--accent-rgb) / 0.45);
   color: #fff;
 }
 input,
@@ -234,7 +265,78 @@ input[type="range"].slider.scrub:active::-webkit-slider-thumb {
   scrollbar-width: none;
 }
 
+/* ---------- Christmas light strings (ChristmasLights.vue) ---------- */
+
+.xmas-lights {
+  position: relative;
+}
+.xmas-bulb {
+  position: absolute;
+  top: 9px;
+  width: 8px;
+  height: 12px;
+  border-radius: 45% 45% 50% 50% / 35% 35% 65% 65%;
+  background: currentColor;
+  box-shadow:
+    0 3px 12px 1px currentColor,
+    inset 0 -2px 2px rgb(0 0 0 / 0.22),
+    inset 0 1.5px 1px rgb(255 255 255 / 0.55);
+  opacity: 0.9;
+  animation: xmas-chase 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--g) * -0.6s);
+  transform-origin: 50% 0;
+}
+.xmas-bulb[data-g="0"] {
+  --bv: var(--b0, 0.6);
+  color: var(--xmas-red);
+}
+.xmas-bulb[data-g="1"] {
+  --bv: var(--b1, 0.6);
+  color: var(--xmas-green);
+}
+.xmas-bulb[data-g="2"] {
+  --bv: var(--b2, 0.6);
+  color: var(--xmas-gold);
+}
+.xmas-bulb[data-g="3"] {
+  --bv: var(--b3, 0.6);
+  color: var(--xmas-white);
+}
+/* the host's levels are arriving: each colour group follows its band */
+.xmas-lights[data-live] .xmas-bulb {
+  animation: none;
+  opacity: var(--bv);
+  transform: scale(calc(0.9 + var(--bv) * 0.2));
+}
+/* this device switched the motion off: lit, still */
+:root[data-festive="still"] .xmas-bulb {
+  animation: none;
+  opacity: 0.9;
+}
+.xmas-bulb::before {
+  content: "";
+  position: absolute;
+  top: -3.5px;
+  left: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: rgb(28 58 40);
+}
+@keyframes xmas-chase {
+  0%,
+  100% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .xmas-bulb {
+    animation: none !important;
+  }
   *,
   *::before,
   *::after {

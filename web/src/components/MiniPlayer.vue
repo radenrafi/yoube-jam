@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoom } from '../stores/room'
+import FestiveTrim from './FestiveTrim.vue'
 import Icon from './Icon.vue'
 import MarqueeText from './MarqueeText.vue'
 
@@ -24,6 +25,7 @@ function toggle() {
 
 <template>
   <div class="glass-dock relative flex h-16 items-center gap-1 overflow-hidden rounded-[22px] pl-2 pr-1.5">
+    <FestiveTrim cap />
     <button
       ref="openBtn"
       class="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-[16px] text-left"

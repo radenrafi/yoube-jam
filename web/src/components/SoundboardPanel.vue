@@ -152,7 +152,7 @@ const heading = computed(() => (shownQuery.value ? `Hasil untuk “${shownQuery.
           <button
             type="button"
             class="press fill-glass group relative flex min-h-[72px] items-center gap-2.5 rounded-[18px] p-3 text-left transition-shadow hover:bg-white/[0.12] disabled:opacity-40"
-            :class="sent.has(s.path) ? 'shadow-[inset_0_0_0_1.5px_rgb(251_77_109/0.9)]' : ''"
+            :class="sent.has(s.path) ? 'shadow-[inset_0_0_0_1.5px_rgb(var(--accent-rgb)/0.9)]' : ''"
             :disabled="!canPlay"
             :aria-label="`Putar suara ${s.title}`"
             @click="press(s)"

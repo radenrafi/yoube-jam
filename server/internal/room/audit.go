@@ -185,6 +185,8 @@ func (r *Room) auditAfter(actor Member, env Envelope, pre auditPre) {
 		detail = fmt.Sprintf("%ds", r.st.Crossfade)
 	case "voteMode.set":
 		detail = onOff(r.st.VoteMode)
+	case "christmas.set":
+		detail = onOff(r.st.Christmas)
 	case "vote.cast":
 		p, err := decode[struct {
 			Yes bool `json:"yes"`

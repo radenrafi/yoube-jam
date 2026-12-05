@@ -9,9 +9,21 @@ const emit = defineEmits<{ rename: [] }>()
 <template>
   <div class="flex h-14 items-center gap-2.5">
     <div
-      class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-accent-fill text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_6px_16px_-6px_rgb(225_29_72/0.8)]"
+      class="relative flex h-8 w-8 items-center justify-center rounded-[10px] bg-accent-fill text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_6px_16px_-6px_rgb(var(--accent-fill-rgb)/0.8)]"
     >
       <Icon name="play" :size="15" />
+      <!-- Christmas: a Santa hat on the app mark -->
+      <svg
+        v-if="room.state?.christmas"
+        class="pointer-events-none absolute -right-[9px] -top-[11px] h-[18px] w-[22px] rotate-[16deg]"
+        viewBox="0 0 22 18"
+        aria-hidden="true"
+      >
+        <path d="M2.5 13.5C3 7.5 7.5 2.5 12.5 2.5c3.6 0 5.8 3 6.5 8L16.5 13.5Z" fill="var(--xmas-red)" />
+        <path d="M12.5 2.5c3.6 0 5.8 3 6.5 8l-2.3 1.6C16.4 8 15 4.4 12.5 2.5Z" fill="rgb(0 0 0 / 0.18)" />
+        <rect x="1" y="12" width="16.5" height="5" rx="2.5" fill="var(--snow)" />
+        <circle cx="19" cy="11" r="2.7" fill="var(--snow)" />
+      </svg>
     </div>
     <span class="text-[17px] font-semibold tracking-[-0.01em]">Yoube Jam</span>
     <span

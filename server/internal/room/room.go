@@ -358,7 +358,7 @@ func (r *Room) status() {
 // Playing reports whether a track is audibly playing. Safe from any goroutine.
 func (r *Room) Playing() bool { return r.playing.Load() }
 
-var persistKeys = []string{"queue", "current", "history", "locks", "status", "crossfade", "bpmSync", "dj", "voteMode"}
+var persistKeys = []string{"queue", "current", "history", "locks", "status", "crossfade", "bpmSync", "dj", "voteMode", "christmas"}
 
 func (r *Room) flush() {
 	r.status()
@@ -410,6 +410,7 @@ func (r *Room) restore() {
 		r.st.DJ.KillLow, r.st.DJ.KillMid, r.st.DJ.KillHigh = p.DJ.KillLow, p.DJ.KillMid, p.DJ.KillHigh
 	}
 	r.st.VoteMode = p.VoteMode
+	r.st.Christmas = p.Christmas
 	r.auditLog = p.Audit
 	r.st.Clock = Clock{Pos: p.Pos, At: nowMs()}
 	r.status()
@@ -436,7 +437,8 @@ func (r *Room) save() {
 		Locks:   r.st.Locks,
 		Audit:   r.auditLog,
 
-		VoteMode: r.st.VoteMode,
+		VoteMode:  r.st.VoteMode,
+		Christmas: r.st.Christmas,
 	}
 	cf := r.st.Crossfade
 	p.Crossfade = &cf
@@ -875,7 +877,7 @@ var commandLock = map[string]lockKind{
 	"queue.add": lockQueue, "queue.addMany": lockQueue, "queue.remove": lockQueue, "queue.move": lockQueue, "queue.clear": lockQueue,
 	"play": lockPlayback, "pause": lockPlayback, "seek": lockPlayback, "next": lockPlayback,
 	"prev": lockPlayback, "playNow": lockPlayback,
-	"vote.cast": lockPlayback, "voteMode.set": hostOnly,
+	"vote.cast": lockPlayback, "voteMode.set": hostOnly, "christmas.set": hostOnly,
 	"volume.set": lockVolume, "volume.mute": lockVolume, "crossfade.set": lockVolume, "bpmSync.set": lockVolume,
 	"eq.preset": lockEQ, "eq.bands": lockEQ, "eq.bypass": lockEQ, "dj.set": lockEQ,
 	"sound.play": lockSound,
@@ -1143,6 +1145,14 @@ func (r *Room) handle(clientID string, env Envelope) (err error) {
 		}
 		r.st.VoteMode = p.On
 		r.mark("voteMode")
+
+	case "christmas.set":
+		p, err := decode[struct{ On bool }](env.Payload)
+		if err != nil {
+			return err
+		}
+		r.st.Christmas = p.On
+		r.mark("christmas")
 
 	case "volume.set":
 		p, err := decode[struct{ Level int }](env.Payload)

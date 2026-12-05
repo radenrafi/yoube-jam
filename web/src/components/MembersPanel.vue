@@ -250,7 +250,7 @@ function kick(id: string, name: string) {
               <img :src="scareURL(img)" alt="" loading="lazy" class="h-full w-full object-cover" />
               <span
                 v-if="picked === img"
-                class="absolute inset-0 flex items-end justify-end rounded-[12px] p-1.5 shadow-[inset_0_0_0_2px_#fb4d6d]"
+                class="absolute inset-0 flex items-end justify-end rounded-[12px] p-1.5 shadow-[inset_0_0_0_2px_var(--accent)]"
               >
                 <span class="flex h-6 w-6 items-center justify-center rounded-full bg-accent-fill text-accent-fg">
                   <Icon name="check" :size="14" />
@@ -307,6 +307,19 @@ function kick(id: string, name: string) {
           :model-value="!!room.state?.voteMode"
           label="Vote playback"
           @update:model-value="(on) => room.send('voteMode.set', { on })"
+        />
+      </div>
+      <div class="flex items-center gap-3 px-1 py-1">
+        <div class="min-w-0 flex-1">
+          <p class="text-[15px] font-medium">Tema Natal</p>
+          <p class="text-[13px] text-muted">
+            Salju, lampu, dan konfeti untuk semua orang di room. Tiap orang bisa mematikan animasinya sendiri.
+          </p>
+        </div>
+        <Toggle
+          :model-value="!!room.state?.christmas"
+          label="Tema Natal"
+          @update:model-value="(on) => room.send('christmas.set', { on })"
         />
       </div>
       <div class="flex items-center gap-3 px-1 py-1">

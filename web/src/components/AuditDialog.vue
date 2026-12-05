@@ -47,6 +47,7 @@ const verbs: Record<string, (d: string) => string> = {
   'vote.start': (d) => 'mengajukan vote ' + (attempts[d] ?? d),
   'vote.cast': (d) => 'memberi suara ' + d,
   'voteMode.set': (d) => 'mode vote ' + d,
+  'christmas.set': (d) => 'tema Natal ' + d,
   'lock.set': (d) => {
     const [key, v] = d.split('=')
     return (v === 'on' ? 'mengunci ' : 'membuka ') + key
@@ -81,6 +82,7 @@ const attempts: Record<string, string> = {
   'lyrics.offset': 'menyinkronkan lirik',
   'vote.cast': 'memberi suara',
   'voteMode.set': 'mengubah mode vote',
+  'christmas.set': 'mengubah tema Natal',
 }
 
 function describe(e: AuditEntry): string {

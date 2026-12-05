@@ -116,6 +116,9 @@ type State struct {
 	// VoteMode makes guests' playback commands go through a vote.
 	VoteMode bool  `json:"voteMode"`
 	Vote     *Vote `json:"vote"` // null when no vote is running
+	// Christmas turns on the room-wide Christmas theme (snow, lights,
+	// confetti) on every client; each device can still opt out of the motion.
+	Christmas bool `json:"christmas"`
 }
 
 // field returns the top-level state field for a patch key.
@@ -151,6 +154,8 @@ func (s *State) field(k string) any {
 		return s.VoteMode
 	case "vote":
 		return s.Vote
+	case "christmas":
+		return s.Christmas
 	}
 	return nil
 }
@@ -182,8 +187,9 @@ type persisted struct {
 	// BPMSync is nil in state saved before BPM sync existed (= on).
 	BPMSync *bool `json:"bpmSync,omitempty"`
 	// DJ is nil in state saved before the DJ EQ existed (= flat).
-	DJ       *DJEQ `json:"dj,omitempty"`
-	VoteMode bool  `json:"voteMode,omitempty"`
+	DJ        *DJEQ `json:"dj,omitempty"`
+	VoteMode  bool  `json:"voteMode,omitempty"`
+	Christmas bool  `json:"christmas,omitempty"`
 	// Audit is the host-only action log.
 	Audit []AuditEntry `json:"audit,omitempty"`
 }
