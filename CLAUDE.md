@@ -19,7 +19,7 @@ cd server && go test ./internal/room -run TestContractCommands   # single test
 cd web && npm run typecheck              # vue-tsc (no frontend unit tests)
 ```
 
-Run the binary from a desktop terminal: EasyEffects CLI crashes in non-desktop shells unless `QT_QPA_PLATFORM=offscreen`. Go embeds `server/web/dist`, so the frontend must be built before `go build` succeeds on a clean checkout.
+Run the binary from a desktop terminal: EasyEffects CLI crashes in non-desktop shells unless `QT_QPA_PLATFORM=offscreen`. Go embeds `server/web/dist`: only `dist/.keep` is tracked (copied from `web/public/.keep` on every Vite build), so `go build` compiles on a clean checkout but serves no UI until the frontend is built.
 
 ## Architecture
 

@@ -1,0 +1,2 @@
+# Keeps server/web/dist in git so go:embed compiles before the first frontend build.
+# Vite copies this from web/public on every build, so it never shows as changed.
