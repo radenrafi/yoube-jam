@@ -306,6 +306,7 @@ export const useRoom = defineStore('room', () => {
     positionAt,
     tempo,
     serverNow,
+    clockOffset: offset,
     connect,
     send,
     search,

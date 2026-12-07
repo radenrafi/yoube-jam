@@ -4,11 +4,17 @@
 // only: no pointer events, no filters; off with the device's motion opt-out,
 // reduced motion and hidden tabs. Without a video on screen (phone with the
 // player closed) it just flies past.
+//
+// Visits start on the server's clock (every multiple of EVERY), so the whole
+// room sees him arrive at the same moment without any message being sent.
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { motionOK } from '../composables/festive'
+import { useRoom } from '../stores/room'
+
+const room = useRoom()
 
 const EVERY = 40_000 // start to start: three visits in two minutes
-const FIRST = 3_000
+const LATE = 400 // a device this far behind still joins, already that far into the flight
 const FLY_IN = 4_600
 const REST = 4_800
 const FLY_OUT = 3_600
@@ -31,7 +37,7 @@ const bezier = (t: number, a: Point, b: Point, c: Point, d: Point): Point => {
 
 let timer: number | undefined
 let raf = 0
-let lastStart = -Infinity
+let run = 0 // the visit that owns the frame loop
 
 /** Top edge of the video, or null when it is not on screen. */
 function pad(): DOMRect | null {
@@ -65,18 +71,18 @@ function place(x: number, y: number, tilt: number) {
   sleigh.value!.style.transform = `translate3d(${x - w / 2}px, ${y - h * (76 / 80)}px, 0) rotate(${tilt}deg)`
 }
 
-async function visit() {
-  lastStart = performance.now()
-  timer = window.setTimeout(visit, EVERY)
+/** Play one visit; `into` = ms since it began on the shared clock. */
+async function visit(into: number) {
+  const origin = performance.now() - into
+  const mine = ++run
   width.value = window.innerWidth < 1024 ? 140 : 190
   phase.value = 'fly'
   active.value = true
   await nextTick()
-  if (!active.value) return
+  if (!active.value || mine !== run) return
   const landing = pad() !== null
   const w = width.value
   const h = w * RATIO
-  let start = 0
   let prev: Point | null = null
   let tilt = 0
   let lastDust = 0
@@ -85,8 +91,7 @@ async function visit() {
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame)
-    start ||= now
-    const t = now - start
+    const t = Math.max(0, now - origin)
     const vw = window.innerWidth
     let at: Point
     let flying = true
@@ -151,7 +156,7 @@ async function visit() {
     tilt += (want - tilt) * 0.14
     prev = at
     phase.value = flying ? 'fly' : 'rest'
-    const bob = flying ? Math.sin(now / 150) * 1.6 : 0
+    const bob = flying ? Math.sin(t / 150) * 1.6 : 0
     place(at[0], at[1] + bob, tilt)
 
     if (flying && now - lastDust > 55 && Math.hypot(vx, vy) > 0.6) {
@@ -172,14 +177,36 @@ function stop() {
   end()
 }
 
+/**
+ * Wait for the next slot of the shared clock and start the visit when it
+ * opens. Safe to call at any time: a visit already past LATE is left to the
+ * devices that caught it, and this one joins the next.
+ */
+function tick() {
+  window.clearTimeout(timer)
+  const into = room.serverNow() % EVERY
+  timer = window.setTimeout(tick, EVERY - into)
+  if (into <= LATE && !active.value) visit(into)
+}
+
 watch(
   motionOK,
   (ok) => {
     stop()
-    // coming back to the tab must not make visits more frequent
-    if (ok) timer = window.setTimeout(visit, Math.max(FIRST, lastStart + EVERY - performance.now()))
+    if (ok) tick()
   },
   { immediate: true },
+)
+// the clock offset is measured just after joining and refined later: aim again.
+// A visit begun on a clock that turns out to be wrong is dropped, so it cannot
+// sit in the way of the real one.
+watch(
+  () => room.clockOffset,
+  (offset, was) => {
+    if (!motionOK.value) return
+    if (Math.abs(offset - was) > LATE) end()
+    tick()
+  },
 )
 onBeforeUnmount(stop)
 </script>
