@@ -14,6 +14,7 @@ import SearchPanel from './components/SearchPanel.vue'
 import SoundboardPanel from './components/SoundboardPanel.vue'
 import ChatPanel from './components/ChatPanel.vue'
 import ChristmasBurst from './components/ChristmasBurst.vue'
+import ChristmasGrove from './components/ChristmasGrove.vue'
 import SantaFlight from './components/SantaFlight.vue'
 import FestiveTrim from './components/FestiveTrim.vue'
 import Icon from './components/Icon.vue'
@@ -201,9 +202,13 @@ function rename() {
     <!-- xl: queue column -->
     <aside v-if="isXl" class="glass relative flex min-h-0 flex-col overflow-hidden rounded-[28px]" aria-label="Antrian">
       <FestiveTrim cap lights />
-      <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-4" :class="christmas ? 'pt-8' : 'pt-5'">
+      <div
+        class="min-h-0 flex-1 overflow-y-auto px-3 pb-4"
+        :class="christmas ? 'pt-8 [mask-image:linear-gradient(to_bottom,#000_calc(100%-1.25rem),transparent)]' : 'pt-5'"
+      >
         <QueuePanel @search="goSearch" />
       </div>
+      <ChristmasGrove v-if="christmas" />
     </aside>
 
     <!-- the one player: centre column on desktop, sheet on mobile -->

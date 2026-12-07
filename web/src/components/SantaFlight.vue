@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// Christmas: every 40 s Santa's sleigh flies in from the left, lands on the top
-// edge of the video, waves and leaves a gift, then takes off again. Decoration
+// Christmas: every 40 s Santa's sleigh flies in from the left and lands on the
+// snow among the trees at the foot of the queue column (xl only), rests a
+// moment and leaves a gift. Then it climbs over to the top edge of the video, waves, leaves a gift
+// and takes off again. A landing spot that is not on screen is skipped. Decoration
 // only: no pointer events, no filters; off with the device's motion opt-out,
-// reduced motion and hidden tabs. Without a video on screen (phone with the
-// player closed) it just flies past.
+// reduced motion and hidden tabs. With no spot on screen it just flies past.
 //
 // Visits start on the server's clock (every multiple of EVERY), so the whole
 // room sees him arrive at the same moment without any message being sent.
@@ -15,20 +16,23 @@ const room = useRoom()
 
 const EVERY = 40_000 // start to start: three visits in two minutes
 const LATE = 400 // a device this far behind still joins, already that far into the flight
-const FLY_IN = 4_600
-const REST = 4_800
-const FLY_OUT = 3_600
+const ARRIVE = 7_500 // the first arrival, in from the left
+const HOP = 7_000 // ground to video
+const REST = { tree: 3_600, video: 4_800 } // a moment on the ground, a wave on the video
+const FLY_OUT = 6_000
 const PASS = 8_000 // no landing spot
 const RATIO = 80 / 232 // art height / width
+
+type Spot = 'tree' | 'video'
+type Point = [number, number]
 
 const active = ref(false)
 const phase = ref<'fly' | 'rest'>('fly')
 const width = ref(190)
 const sleigh = ref<HTMLDivElement>()
-const gift = ref<HTMLDivElement>()
+const gift = ref<HTMLDivElement>() // template only: cloned for every drop
 const dust = ref<HTMLDivElement>()
 
-type Point = [number, number]
 const bezier = (t: number, a: Point, b: Point, c: Point, d: Point): Point => {
   const u = 1 - t
   const k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
@@ -39,12 +43,25 @@ let timer: number | undefined
 let raf = 0
 let run = 0 // the visit that owns the frame loop
 
+const sleighH = () => width.value * RATIO
+const arriveMs = (i: number) => (i === 0 ? ARRIVE : HOP)
+
+/** The snow among the trees in the queue column, or null when it is not on screen. */
+function treeRect(): DOMRect | null {
+  const r = document.querySelector('[data-santa-ground]')?.getBoundingClientRect()
+  return r && r.width > 0 && r.top > sleighH() + 12 && r.top < window.innerHeight ? r : null
+}
+
 /** Top edge of the video, or null when it is not on screen. */
-function pad(): DOMRect | null {
+function videoRect(): DOMRect | null {
   const r = document.querySelector('[data-santa-pad]')?.getBoundingClientRect()
-  const h = width.value * RATIO
+  const h = sleighH()
   return r && r.width > 0 && r.top > h * 0.6 && r.top < window.innerHeight * 0.7 ? r : null
 }
+
+const rectOf = (s: Spot) => (s === 'tree' ? treeRect() : videoRect())
+/** The runners sit on this point. */
+const spotOf = (r: DOMRect): Point => [r.left + r.width / 2, r.top + 1]
 
 /** A speck of snow or gold that drifts off and fades. */
 function speck(x: number, y: number, dx: number, dy: number, ms: number, gold: boolean) {
@@ -62,6 +79,8 @@ function speck(x: number, y: number, dx: number, dy: number, ms: number, gold: b
     { duration: ms, easing: 'cubic-bezier(0.2,0.6,0.4,1)' },
   ).onfinish = () => s.remove()
 }
+/** Slow start, slow finish. */
+const easeInOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
 
 /** Place the sleigh with the middle of its runners/hooves at (x, y). */
@@ -69,6 +88,30 @@ function place(x: number, y: number, tilt: number) {
   const w = width.value
   const h = w * RATIO
   sleigh.value!.style.transform = `translate3d(${x - w / 2}px, ${y - h * (76 / 80)}px, 0) rotate(${tilt}deg)`
+}
+
+/** A gift hops out of the sack onto the spot, stays a moment, then melts away. */
+function dropGift(spot: Point) {
+  const box = dust.value
+  const tpl = gift.value
+  if (!box || !tpl) return
+  const g = tpl.cloneNode(true) as HTMLDivElement
+  g.style.opacity = '1'
+  g.style.left = `${spot[0] - width.value / 2 - 14}px`
+  g.style.top = `${spot[1] - 18}px`
+  box.appendChild(g)
+  g.animate(
+    [
+      { transform: 'translate(30px,-26px) rotate(-30deg) scale(0.5)', opacity: 0 },
+      { transform: 'translate(10px,-34px) rotate(-8deg) scale(1)', opacity: 1, offset: 0.4 },
+      { transform: 'translate(0,0) rotate(0) scale(1)', opacity: 1, offset: 0.8 },
+      { transform: 'translate(0,-4px) scale(1)', opacity: 1, offset: 0.9 },
+      { transform: 'translate(0,0) scale(1)', opacity: 1 },
+    ],
+    { duration: 900, fill: 'forwards', easing: 'ease-in-out' },
+  )
+  g.animate([{ opacity: 1 }, { opacity: 0 }], { delay: 1800, duration: 1200, fill: 'forwards' }).onfinish = () =>
+    g.remove()
 }
 
 /** Play one visit; `into` = ms since it began on the shared clock. */
@@ -80,71 +123,98 @@ async function visit(into: number) {
   active.value = true
   await nextTick()
   if (!active.value || mine !== run) return
-  const landing = pad() !== null
-  const w = width.value
-  const h = w * RATIO
+
+  // where Santa stops, in order: the tree (xl only), then the video
+  const stops = (['tree', 'video'] as const).filter((s) => rectOf(s))
+  // the timeline in ms from the start: each stop is an arrival, then a rest
+  const arriveAt: number[] = []
+  const restAt: number[] = []
+  let T = 0
+  stops.forEach((s, i) => {
+    arriveAt.push(T)
+    restAt.push(T + arriveMs(i))
+    T = restAt[i] + REST[s]
+  })
+  const outAt = T
+
   let prev: Point | null = null
+  let last: Point | null = null // where Santa last touched down
   let tilt = 0
   let lastDust = 0
-  let touched = false
-  let gifted = false
+  let lastSpray = 0
+  const touched = stops.map(() => false)
+  const gifted = stops.map(() => false)
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame)
     const t = Math.max(0, now - origin)
     const vw = window.innerWidth
+    const w = width.value
+    const h = sleighH()
     let at: Point
     let flying = true
 
-    if (!landing) {
+    if (!stops.length) {
       if (t > PASS) return end()
       const k = t / PASS
       at = [-w + k * (vw + w * 2), h + 36 + Math.sin(k * Math.PI * 3) * 18]
+    } else if (t >= outAt) {
+      const L = last
+      if (!L || t >= outAt + FLY_OUT) return end()
+      // a short run along the edge, then up and away
+      const k = Math.pow((t - outAt) / FLY_OUT, 2)
+      at = bezier(k, L, [L[0] + 170, L[1]], [L[0] + 300, L[1] - 90], [vw + w, -h])
     } else {
-      const r = pad()
-      if (!r) return end() // the player was closed or scrolled away mid-visit
-      const spot: Point = [r.left + r.width / 2, r.top + 1]
-      if (t < FLY_IN) {
-        // in above the video and down onto its edge, slowing all the way
-        const k = 1 - Math.pow(1 - t / FLY_IN, 2)
-        // start lower only when there is a column beside the video to cross
-        const drop = r.left > w ? 120 : 0
-        at = bezier(k, [-w, spot[1] + drop], [spot[0] * 0.3, spot[1] - 24], [spot[0] - 220, h * 0.55], spot)
-      } else if (t < FLY_IN + REST) {
+      let i = 0
+      while (i + 1 < stops.length && t >= arriveAt[i + 1]) i++
+      const r = rectOf(stops[i])
+      if (!r) return end() // the spot was closed or scrolled away mid-visit
+      const spot = spotOf(r)
+
+      if (t < restAt[i]) {
+        const u = (t - arriveAt[i]) / arriveMs(i)
+        const k = 1 - Math.pow(1 - u, 2)
+        if (i > 0) {
+          // run along the snow gathering speed, then climb away and come down
+          // onto the video's edge; slow at both ends
+          const from: Point = last ?? spot
+          at = bezier(
+            easeInOut(u),
+            from,
+            [from[0] + 150, from[1] - 6],
+            [spot[0] - 260, Math.max(10, spot[1] - 90)],
+            spot,
+          )
+        } else if (stops[0] === 'tree') {
+          // a long shallow glide in from the left; the last stretch is level
+          // so the runners skim the snow and slide to a stop
+          at = bezier(k, [-w, spot[1] - 250], [spot[0] * 0.2, spot[1] - 230], [spot[0] - 170, spot[1] - 4], spot)
+          if (u > 0.7 && at[1] > spot[1] - 14) {
+            // runners cutting through the snow, thrown up behind them
+            if (now - lastSpray > 60) {
+              lastSpray = now
+              speck(at[0] - w * 0.3 + rnd(-6, 6), at[1] - 2, rnd(-40, -10), rnd(-22, -4), rnd(500, 900), false)
+            }
+          }
+        } else {
+          // in above the video and down onto its edge, slowing all the way;
+          // start lower only when there is a column beside the video to cross
+          const drop = r.left > w ? 120 : 0
+          at = bezier(k, [-w, spot[1] + drop], [spot[0] * 0.3, spot[1] - 24], [spot[0] - 220, h * 0.55], spot)
+        }
+      } else {
         at = spot
         flying = false
-      } else if (t < FLY_IN + REST + FLY_OUT) {
-        // a short run along the edge, then up and away
-        const k = Math.pow((t - FLY_IN - REST) / FLY_OUT, 2)
-        at = bezier(k, spot, [spot[0] + 170, spot[1]], [spot[0] + 300, spot[1] - 90], [vw + w, -h])
-      } else return end()
-
-      const g = gift.value!
-      if (!flying && !gifted && t > FLY_IN + 900) {
-        gifted = true
-        // hops out of the sack and settles behind the sleigh
-        g.animate(
-          [
-            { transform: 'translate(30px,-26px) rotate(-30deg) scale(0.5)', opacity: 0 },
-            { transform: 'translate(10px,-34px) rotate(-8deg) scale(1)', opacity: 1, offset: 0.4 },
-            { transform: 'translate(0,0) rotate(0) scale(1)', opacity: 1, offset: 0.8 },
-            { transform: 'translate(0,-4px) scale(1)', opacity: 1, offset: 0.9 },
-            { transform: 'translate(0,0) scale(1)', opacity: 1 },
-          ],
-          { duration: 900, fill: 'forwards', easing: 'ease-in-out' },
-        )
-      }
-      if (gifted) {
-        g.style.left = `${spot[0] - w / 2 - 14}px`
-        g.style.top = `${spot[1] - 18}px`
-        // stays a moment after the sleigh has gone, then melts away
-        const gone = t - FLY_IN - REST
-        g.style.opacity = String(Math.max(0, 1 - Math.max(0, gone - 1800) / 1200))
-      }
-      if (!flying && !touched) {
-        touched = true
-        for (let i = 0; i < 22; i++) {
-          speck(spot[0] + rnd(-w * 0.45, w * 0.45), spot[1] - 3, rnd(-34, 34), rnd(-30, -4), rnd(500, 900), false)
+        last = spot
+        if (!touched[i]) {
+          touched[i] = true
+          for (let n = 0; n < 22; n++) {
+            speck(spot[0] + rnd(-w * 0.45, w * 0.45), spot[1] - 3, rnd(-34, 34), rnd(-30, -4), rnd(500, 900), false)
+          }
+        }
+        if (!gifted[i] && t > restAt[i] + 900) {
+          gifted[i] = true
+          dropGift(spot)
         }
       }
     }
@@ -152,7 +222,9 @@ async function visit(into: number) {
     // nose follows the direction of travel, level on the ground
     const vx = prev ? at[0] - prev[0] : 0
     const vy = prev ? at[1] - prev[1] : 0
-    const want = flying && Math.hypot(vx, vy) > 0.3 ? Math.max(-18, Math.min(16, (Math.atan2(vy, vx) * 180) / Math.PI)) : 0
+    let want = flying && Math.hypot(vx, vy) > 0.3 ? Math.max(-18, Math.min(16, (Math.atan2(vy, vx) * 180) / Math.PI)) : 0
+    // landing flare: nose up, easing level as it stops
+    if (flying && stops[0] === 'tree' && t < restAt[0] && t > restAt[0] - 2600) want = -6 * Math.min(1, (restAt[0] - t) / 1800)
     tilt += (want - tilt) * 0.14
     prev = at
     phase.value = flying ? 'fly' : 'rest'
