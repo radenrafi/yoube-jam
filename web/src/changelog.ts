@@ -1,0 +1,35 @@
+// What changed, newest first. Shown to every device once per release (notice
+// card + "Yang baru" dialog; see composables/news.ts).
+//
+// Shipping something users can see or use? Add a release at the TOP with the
+// next id. Write for the guests in the room, in Indonesian, one short sentence
+// per item: what it is and where to find it. Fixes nobody would notice need no
+// entry.
+
+export interface Release {
+  /** Rising integer; a device has seen every release with an id up to the one it stored. */
+  id: number
+  /** YYYY-MM-DD */
+  date: string
+  items: string[]
+}
+
+export const releases: Release[] = [
+  {
+    id: 2,
+    date: '2026-12-07',
+    items: [
+      'Garis waktu lagu sekarang berbentuk gelombang suara lagunya. Geser atau ketuk untuk pindah ke bagian lain.',
+      'Setiap ada pembaruan, kamu dapat kabar singkat soal apa yang baru. Daftar lengkapnya ada di tab Orang.',
+      'Halaman yang masih terbuka saat host diperbarui akan menawarkan muat ulang.',
+    ],
+  },
+  {
+    id: 1,
+    date: '2026-12-05',
+    items: [
+      'Tema Natal: host bisa menyalakannya dari Kontrol host. Ada salju, lampu hias, dan konfeti saat lagu ditambah.',
+      'Animasi Natal bisa dimatikan per perangkat di tab Audio.',
+    ],
+  },
+]

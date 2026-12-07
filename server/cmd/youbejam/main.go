@@ -237,6 +237,7 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 		JumpscareSound:   func(name string) bool { return jumpscare.ValidSound(scareDir, name) },
 		LyricsSet:        lyricsSet,
 		LyricsOffset:     lyricsOffset,
+		Build:            web.BuildID(),
 	})
 	h := hub.New(rm, token, log)
 	rm.SetBroadcaster(h)

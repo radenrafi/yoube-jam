@@ -7,6 +7,7 @@ import AuditDialog from './components/AuditDialog.vue'
 import JumpscareOverlay from './components/JumpscareOverlay.vue'
 import MembersPanel from './components/MembersPanel.vue'
 import MiniPlayer from './components/MiniPlayer.vue'
+import NewsNotice from './components/NewsNotice.vue'
 import PlayerStage from './components/PlayerStage.vue'
 import QueuePanel from './components/QueuePanel.vue'
 import SearchPanel from './components/SearchPanel.vue'
@@ -17,8 +18,10 @@ import FestiveTrim from './components/FestiveTrim.vue'
 import Icon from './components/Icon.vue'
 import TabBar, { type TabDef } from './components/TabBar.vue'
 import VoteBanner from './components/VoteBanner.vue'
+import WhatsNewDialog from './components/WhatsNewDialog.vue'
 import { motionOK } from './composables/festive'
 import { useMedia } from './composables/media'
+import { noticeVisible, unseenCount } from './composables/news'
 import { loadSoundInfo, soundboardAvailable } from './composables/sounds'
 import { useRoom } from './stores/room'
 
@@ -157,6 +160,21 @@ watch(
 )
 const reload = () => location.reload()
 
+// "Yang baru": the notice card waits until the room is on screen and nothing
+// more urgent (name dialog, reload offer) is showing
+const newsOpen = ref(false)
+const showNewsNotice = computed(
+  () =>
+    noticeVisible.value &&
+    unseenCount.value > 0 &&
+    !!room.state &&
+    room.connected &&
+    !room.kicked &&
+    !room.updateReady &&
+    !editingName.value &&
+    !newsOpen.value,
+)
+
 function rename() {
   nameInput.value = room.name
   nameErr.value = ''
@@ -202,6 +220,24 @@ function rename() {
       >
         Terputus dari host, mencoba menyambung lagi…
       </div>
+      <!-- the host restarted with a newer build while this page stayed open -->
+      <div
+        v-else-if="room.updateReady && !room.kicked"
+        class="fill-glass mx-4 mt-3 flex items-center gap-3 rounded-[18px] py-1.5 pl-4 pr-1.5 lg:mx-0 lg:mb-3 lg:mt-0"
+        role="status"
+      >
+        <p class="min-w-0 flex-1 text-[13px] leading-snug">
+          <span class="font-medium">Versi baru tersedia.</span>
+          <span class="text-muted"> Musik di speaker tetap jalan.</span>
+        </p>
+        <button
+          type="button"
+          class="press h-11 shrink-0 rounded-full bg-white/[0.12] px-4 text-[13px] font-medium hover:bg-white/[0.2]"
+          @click="reload"
+        >
+          Muat ulang
+        </button>
+      </div>
 
       <section class="lg:glass lg:relative lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:rounded-[28px]">
         <FestiveTrim v-if="isLg" cap lights />
@@ -220,7 +256,7 @@ function rename() {
             v-show="activeTab === 'chat'"
             :active="activeTab === 'chat'"
           />
-          <MembersPanel v-show="activeTab === 'people'" @rename="rename" @audit="auditOpen = true" />
+          <MembersPanel v-show="activeTab === 'people'" @rename="rename" @audit="auditOpen = true" @news="newsOpen = true" />
         </div>
       </section>
     </div>
@@ -284,10 +320,19 @@ function rename() {
         </span>
       </button>
     </Transition>
+    <Transition
+      enter-from-class="-translate-y-2 scale-95 opacity-0 lg:translate-y-2"
+      leave-to-class="scale-95 opacity-0"
+      enter-active-class="transition duration-300 ease-drop"
+      leave-active-class="transition duration-200"
+    >
+      <NewsNotice v-if="showNewsNotice" @open="newsOpen = true" />
+    </Transition>
   </div>
 
   <!-- host audit log -->
   <AuditDialog v-if="room.isHost" :open="auditOpen" @close="auditOpen = false" />
+  <WhatsNewDialog :open="newsOpen" @close="newsOpen = false" />
 
   <JumpscareOverlay />
 

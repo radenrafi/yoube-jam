@@ -68,6 +68,10 @@ type Config struct {
 	// record id the video shows now and returns the value kept (clamped,
 	// rounded); nil = lyrics off. It may block on LRCLIB.
 	LyricsOffset func(ctx context.Context, videoID, title, channel string, duration float64, id int, offset float64) (float64, error)
+	// Build names the frontend this binary serves (web.BuildID); it goes out in
+	// every welcome so a page left open across a restart can tell it is stale.
+	// "" = unknown, clients skip the check.
+	Build string
 }
 
 const historyMax = 50
@@ -192,7 +196,7 @@ func (r *Room) Join(clientID string, isHost bool, info ClientInfo) {
 		}
 		r.refreshPresets()
 		r.status()
-		r.out.Send(clientID, Encode("welcome", map[string]any{"memberId": clientID, "isHost": isHost}))
+		r.out.Send(clientID, Encode("welcome", map[string]any{"memberId": clientID, "isHost": isHost, "build": r.cfg.Build}))
 		r.out.Send(clientID, Encode("state", &r.st))
 		r.out.Send(clientID, r.chatLog())
 	})

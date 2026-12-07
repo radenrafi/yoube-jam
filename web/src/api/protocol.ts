@@ -166,7 +166,8 @@ export type ToastKind = 'info' | 'success' | 'error'
 export type LyricsMode = 'pick' | 'none' | 'auto'
 
 export type ServerMessage =
-  | { type: 'welcome'; payload: { memberId: string; isHost: boolean } }
+  // build: id of the frontend the server serves ('' = unknown), compared across reconnects
+  | { type: 'welcome'; payload: { memberId: string; isHost: boolean; build?: string } }
   | { type: 'state'; payload: State }
   | { type: 'patch'; payload: Partial<State> }
   | { type: 'searchResult'; payload: SearchResult & { reqId: number } }

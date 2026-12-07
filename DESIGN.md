@@ -321,6 +321,12 @@ DJ EQ knobs (`DjKnob.vue`, Low/Mid/High in a 3-column row in the Audio panel): a
 ### Chat
 `ChatPanel.vue`: 18px message bubbles, others left on the in-glass fill, your own right on 16% white (never rose). Name, host crown and time in 12px head each run of messages. The composer is a pill with a 16px field and a 44px rose-fill send button; on phones it sticks above the dock on dock glass, on desktop it is in-glass fill. Host delete buttons are 44px icon buttons that appear on hover (always visible on touch). A new message elsewhere shows a thick-glass preview card for 3s in the toast area.
 
+### Update Notice
+`NewsNotice.vue`, in the toast area after a new release: a thick-glass 22px card with a muted 18px gift icon, "Ada pembaruan" in 14px medium over the count in 12px muted, a 44px in-glass pill "Lihat" and a 44px close icon button. It leaves on its own after 10s (paused while hovered or focused). "Lihat" opens the "Yang baru" dialog (`WhatsNewDialog.vue`, 28px, bottom-anchored on phones): each release is a 15px semibold date, with a white "Baru" badge in ink text when unseen, over 15px muted items with a small dot marker; releases are split by hairlines. The same dialog opens from the "Yang baru" row at the end of the Orang tab, which carries the unseen count as a white badge. Nothing here is rose: news is neither playing nor chosen.
+
+### Update Banner
+When the host restarted with a newer build while a page stayed open: an in-flow 18px in-glass notice where the disconnect banner sits (never amber, that means disconnected), "Versi baru tersedia." in 13px medium plus a muted reassurance, and a 44px 12% white pill "Muat ulang". It stays until the page is reloaded and covers nothing.
+
 ### Sound Tile
 Soundboard buttons (`SoundboardPanel.vue`): in-glass 18px tiles in a 2-column grid (3 columns only on tablet widths where the panel is full width), 72px minimum height, a 32px muted play disc and a 14px title that wraps in full. Pressing dips to 93% and, for 0.9s, turns the disc to a rose check with a 1.5px rose inset ring (the "chosen" meaning of rose). Locked by the host: disabled at 40% with a lock note above the grid.
 

@@ -44,6 +44,10 @@ export const useRoom = defineStore('room', () => {
       /* private mode */
     }
   }
+  /** The server now serves a newer frontend than the one this page runs: offer a reload. */
+  const updateReady = ref(false)
+  // build id from the first welcome of this page load; index.html is never cached, so it is ours
+  let loadedBuild: string | undefined
   const toasts = ref<Toast[]>([])
   // bumped by the server's lyricsChanged: whoever shows lyrics for videoId refetches
   const lyricsRev = ref({ videoId: '', n: 0 })
@@ -144,6 +148,12 @@ export const useRoom = defineStore('room', () => {
         namePrev = undefined
         if (name.value) socket.send('join', { name: name.value })
         reportPresence()
+        {
+          // '' = unknown (no built frontend, older server); the Vite dev page never matches a build
+          const build = m.payload.build ?? ''
+          loadedBuild ??= build
+          updateReady.value = !import.meta.env.DEV && !!build && !!loadedBuild && build !== loadedBuild
+        }
         break
       case 'state':
         state.value = m.payload
@@ -281,6 +291,7 @@ export const useRoom = defineStore('room', () => {
     nameTaken,
     isNameTaken,
     toasts,
+    updateReady,
     lyricsRev,
     lyricsOffset,
     audit,

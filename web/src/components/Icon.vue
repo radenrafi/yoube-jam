@@ -42,6 +42,7 @@ const strokes: Record<string, string> = {
   send: 'M12 19V5M6 11l6-6 6 6',
   ghost: 'M5 21V11a7 7 0 0 1 14 0v10l-2.33-2-2.34 2L12 19l-2.33 2-2.34-2zM9.5 11h.01M14.5 11h.01',
   waveform: 'M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4',
+  gift: 'M5 12h14v8H5zM3.5 8h17v4h-17zM12 8v12M12 8c-1.2-3.2-5-3.6-5-1.5C7 7.6 8 8 9 8M12 8c1.2-3.2 5-3.6 5-1.5 0 1.1-1 1.5-2 1.5',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2h-2',
 }
 </script>
