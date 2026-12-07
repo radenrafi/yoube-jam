@@ -16,6 +16,16 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 5,
+    date: '2026-12-07',
+    items: [
+      'Tab Cari sekarang juga menemukan channel. Ketuk channelnya untuk melihat videonya, urut Populer atau Terbaru.',
+      'Nama channel di hasil cari, antrian, dan lagu yang sedang diputar bisa diketuk untuk membuka video channel itu.',
+      'Setiap lagu sekarang menunjukkan kapan videonya diunggah.',
+      'Tempel link channel YouTube di kolom Cari untuk langsung membukanya.',
+    ],
+  },
+  {
     id: 4,
     date: '2026-12-07',
     items: ['Sinterklas sekarang datang bersamaan di semua perangkat.'],

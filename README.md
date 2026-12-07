@@ -61,7 +61,7 @@ cd web && npm run typecheck              # cek TypeScript
 - `server/internal/room` — state tunggal + logika queue/playback (satu goroutine)
 - `server/internal/hub` — WebSocket clients
 - `server/internal/player` — kontrol mpv via JSON IPC
-- `server/internal/ytdlp` — search & metadata
+- `server/internal/ytdlp` — search, channel (cari channel, daftar videonya) & metadata
 - `server/internal/jumpscare` — daftar gambar dan suara jumpscare di folder host
 - `server/internal/audio` — volume (wpctl) & EQ (EasyEffects CLI + preset JSON)
 - `web/src` — Vue 3 + TS; `api/protocol.ts` harus sama dengan `room/types.go`

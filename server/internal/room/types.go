@@ -13,6 +13,12 @@ type Item struct {
 	Views    int64   `json:"views"` // 0 = unknown
 	// BPM is the detected tempo, 0 = unknown (not detected yet, or not confident).
 	BPM float64 `json:"bpm,omitempty"`
+	// ChannelID ("UC…") makes the channel name a link; "" = unknown (items
+	// queued before this existed).
+	ChannelID string `json:"channelId,omitempty"`
+	// Uploaded is the upload time in unix seconds, 0 = unknown. Approximate
+	// unless the item was added by link (see ytdlp.Video).
+	Uploaded int64 `json:"uploaded,omitempty"`
 }
 
 // Clock: playback position Pos (seconds) at server time At (unix ms).

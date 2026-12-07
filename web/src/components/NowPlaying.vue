@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoom } from '../stores/room'
-import { fmtTime, fmtViews } from '../util'
+import { fmtAgo, fmtTime, fmtViews } from '../util'
+import ChannelLink from './ChannelLink.vue'
 import Icon from './Icon.vue'
 import WaveformSeek from './WaveformSeek.vue'
 
@@ -41,14 +42,18 @@ function toggle() {
         <h1 class="text-balance break-words text-[22px] font-semibold leading-tight tracking-[-0.02em] lg:text-[26px]">
           {{ cur?.title ?? 'Tidak ada yang diputar' }}
         </h1>
-        <p class="mt-1 truncate text-[15px] text-muted">
-          <template v-if="cur">
-            {{ cur.channel || 'YouTube' }}
-            <span v-if="cur.views" class="tabular-nums"> · {{ fmtViews(cur.views) }}</span>
-            <span v-if="cur.addedBy"> · ditambah {{ cur.addedBy }}</span>
-          </template>
-          <template v-else>Tambahkan lagu dari tab Cari.</template>
-        </p>
+        <!-- the video's facts, then who added it on a line of its own. Each dot
+             hangs in the gap left of its item, so on a narrow screen the dot of
+             an item that wraps falls outside the line and is clipped -->
+        <template v-if="cur">
+          <p class="np-facts -ml-1 mt-1 flex min-w-0 flex-wrap items-center gap-x-4 pl-1 text-[15px] text-muted">
+            <ChannelLink :name="cur.channel || 'YouTube'" :id="cur.channelId" />
+            <span v-if="cur.views" class="tabular-nums">{{ fmtViews(cur.views) }}</span>
+            <span v-if="cur.uploaded" class="tabular-nums">{{ fmtAgo(cur.uploaded) }}</span>
+          </p>
+          <p v-if="cur.addedBy" class="truncate text-[13px] text-muted">Ditambah {{ cur.addedBy }}</p>
+        </template>
+        <p v-else class="mt-1 truncate text-[15px] text-muted">Tambahkan lagu dari tab Cari.</p>
       </div>
       <span
         v-if="room.state?.locks.playback"
@@ -114,3 +119,18 @@ function toggle() {
     </div>
   </section>
 </template>
+
+<style scoped>
+.np-facts {
+  overflow-x: clip;
+}
+.np-facts > * + * {
+  position: relative;
+}
+.np-facts > * + *::before {
+  content: '·';
+  position: absolute;
+  left: -0.5rem;
+  transform: translateX(-50%);
+}
+</style>

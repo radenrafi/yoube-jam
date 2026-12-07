@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { AuditEntry, ChatMessage, CommandType, Commands, LockKey, ServerMessage, State, SearchResult, ToastKind } from '../api/protocol'
+import type { AuditEntry, ChannelSort, ChatMessage, CommandType, Commands, LockKey, ServerMessage, State, SearchResult, ToastKind } from '../api/protocol'
 import { Socket, wsURL } from '../api/ws'
 import { noticeFestive } from '../composables/festive'
 import { receiveScare } from '../composables/jumpscare'
@@ -120,15 +120,22 @@ export const useRoom = defineStore('room', () => {
   // --- search results are routed to whoever asked ---
   let reqSeq = 0
   const pending = new Map<number, (r: SearchResult) => void>()
-  function search(q: string, offset = 0): Promise<SearchResult> {
+  function ask(send: (reqId: number) => boolean): Promise<SearchResult> {
     const reqId = ++reqSeq
     return new Promise((resolve) => {
       pending.set(reqId, resolve)
-      if (!socket.send('search', { q, reqId, offset })) {
+      if (!send(reqId)) {
         pending.delete(reqId)
         resolve({ items: [], error: 'Tidak terhubung' })
       }
     })
+  }
+  function search(q: string, offset = 0): Promise<SearchResult> {
+    return ask((reqId) => socket.send('search', { q, reqId, offset }))
+  }
+  /** One page of a channel's videos; ref is a channel id or a pasted channel link. */
+  function channel(ref: string, sort: ChannelSort, offset = 0): Promise<SearchResult> {
+    return ask((reqId) => socket.send('channel', { ref, sort, reqId, offset }))
   }
 
   const reportPresence = startPresence((focused) => socket.send('presence', { focused }))
@@ -310,6 +317,7 @@ export const useRoom = defineStore('room', () => {
     connect,
     send,
     search,
+    channel,
     setName,
     toast,
     can,

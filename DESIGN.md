@@ -332,11 +332,17 @@ Soundboard buttons (`SoundboardPanel.vue`): in-glass 18px tiles in a 2-column gr
 ### Playlist Card
 Pasting a playlist link previews it in search: an in-glass 22px card with the first thumbnail, the playlist title (wrapping), song count and total time, a quiet "Putar berikutnya" and a primary "Tambah semua" pill that turns to a check "Ditambahkan" once sent. The songs list below it as ordinary search rows.
 
+### Channel Row and Channel Page
+A channel found by search is a list row whose 48px round avatar sits centred in a thumbnail-wide (80px) slot, so its name lines up with the song titles; the meta reads "Channel · 2,4 jt subscriber" and a chevron trails it, like a playlist row. Channels the query names sit above the songs, others further down. Opening one, or tapping a channel name anywhere, shows the channel page in the search tab: an in-glass 22px card with the 48px avatar, the name in 15px semibold, "@handle · subscriber" in 13px muted, and two 36px chips, Populer and Terbaru (the chosen one `rose-fill`, as a selection). Its videos list below as ordinary search rows, without the channel name. One back pill (44px, a chevron plus the name of the view below: "Hasil pencarian", a playlist or channel title, or "Kembali") sits above any opened playlist or channel.
+
+### Channel Link
+A channel name that can be opened (`ChannelLink.vue`) is the one actionable word in a meta line: the line's own size and `muted` colour at weight 500, brightening to `fg` on hover, underlined on hover-capable devices. Never rose: a link is neither playing nor chosen. A pseudo-element grows its tap area to 44px, so the line keeps its height. A name with nothing to open stays plain 400 text.
+
 ### Player Sheet
 The stage in a full-screen sheet with its own contained ambient backdrop, a 40 by 6px grabber, and a close chevron. It slides in on the glass curve over 500ms and dismisses by dragging down (past 140px, or 40px with speed).
 
 ### List Row
-Queue, search, recent and member rows: 18px radius, 6px padding, 72 by 44px (queue) or 80 by 48px (search) thumbnail at 10px radius, 15px title that wraps in full (never clamped or truncated), 13px muted meta. View counts sit in the meta line as a 13px eye icon plus a compact id-ID number ("2,1 M"); the now-playing line spells it out ("2,1 M x ditonton"). Hover and focus-within light a 6% white wash; on hover-capable devices row actions fade in over a gradient at the right edge, on touch they are always visible.
+Queue, search, recent and member rows: 18px radius, 6px padding, 72 by 44px (queue) or 80 by 48px (search) thumbnail at 10px radius, 15px title that wraps in full (never clamped or truncated), 13px muted meta. View counts sit in the meta line as a 13px eye icon plus a compact id-ID number ("2,1 M"); the now-playing line spells it out ("2,1 M x ditonton"). Upload time follows the same way: short in rows ("3 thn lalu"), spelled out under the playing title ("3 tahun lalu"), always relative because the source is approximate. Meta lines wrap rather than squeeze an item to nothing; a queue row puts the video's own facts (channel, upload time) on the line above the queue's (duration, views, BPM, who added it). Under the playing title the facts are split by dots that hang in the gap, so a dot never starts a wrapped line, and "Ditambah …" takes a 13px line of its own. Hover and focus-within light a 6% white wash; on hover-capable devices row actions fade in over a gradient at the right edge, on touch they are always visible.
 
 ## Seasonal: Christmas ("Pesta Penuh")
 

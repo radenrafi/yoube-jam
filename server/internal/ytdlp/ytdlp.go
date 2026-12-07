@@ -17,12 +17,17 @@ import (
 )
 
 type Video struct {
-	VideoID  string  `json:"videoId"`
-	Title    string  `json:"title"`
-	Channel  string  `json:"channel"`
-	Thumb    string  `json:"thumb"`
-	Duration float64 `json:"duration"` // 0 = unknown / live
-	Views    int64   `json:"views"`    // 0 = unknown
+	VideoID   string  `json:"videoId"`
+	Title     string  `json:"title"`
+	Channel   string  `json:"channel"`
+	ChannelID string  `json:"channelId"` // "UC…", "" = unknown
+	Thumb     string  `json:"thumb"`
+	Duration  float64 `json:"duration"` // 0 = unknown / live
+	Views     int64   `json:"views"`    // 0 = unknown
+	// Uploaded is the upload time in unix seconds, 0 = unknown. Lists (search,
+	// playlist, channel) only carry YouTube's "3 years ago", so it is
+	// approximate there; Lookup gives the real one.
+	Uploaded int64 `json:"uploaded"`
 }
 
 type Client struct {
@@ -35,6 +40,48 @@ type Client struct {
 	plsCache map[string]plsEntry
 	vuCache  map[string]vuEntry
 	vuFlight map[string]*vuCall
+
+	chHits  ttlCache[[]ChannelHit]
+	chPages ttlCache[chanPage]
+	chInfo  ttlCache[ChannelHit]
+	handles ttlCache[string]
+}
+
+// ttlCache is a small expiring cache. The zero value is ready to use.
+type ttlCache[V any] struct {
+	mu sync.Mutex
+	m  map[string]ttlItem[V]
+}
+
+type ttlItem[V any] struct {
+	at time.Time
+	v  V
+}
+
+func (c *ttlCache[V]) get(key string, ttl time.Duration) (V, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.m[key]
+	if !ok || time.Since(e.at) >= ttl {
+		var zero V
+		return zero, false
+	}
+	return e.v, true
+}
+
+// put stores v and drops every entry older than ttl.
+func (c *ttlCache[V]) put(key string, ttl time.Duration, v V) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]ttlItem[V]{}
+	}
+	for k, e := range c.m {
+		if time.Since(e.at) >= ttl {
+			delete(c.m, k)
+		}
+	}
+	c.m[key] = ttlItem[V]{at: time.Now(), v: v}
 }
 
 // PlaylistHit is one playlist found by keyword search.
@@ -158,14 +205,16 @@ func (c *Client) runJS(ctx context.Context, js bool, args ...string) ([]byte, er
 }
 
 type rawEntry struct {
-	ID       string  `json:"id"`
-	Title    string  `json:"title"`
-	Channel  string  `json:"channel"`
-	Uploader string  `json:"uploader"`
-	Duration float64 `json:"duration"`
-	IsLive   bool    `json:"is_live"`
-	LiveStat string  `json:"live_status"`
-	Views    int64   `json:"view_count"`
+	ID        string  `json:"id"`
+	Title     string  `json:"title"`
+	Channel   string  `json:"channel"`
+	ChannelID string  `json:"channel_id"`
+	Uploader  string  `json:"uploader"`
+	Duration  float64 `json:"duration"`
+	IsLive    bool    `json:"is_live"`
+	LiveStat  string  `json:"live_status"`
+	Views     int64   `json:"view_count"`
+	Timestamp float64 `json:"timestamp"` // null (live, unknown) decodes as 0
 }
 
 func (e rawEntry) video() Video {
@@ -173,8 +222,19 @@ func (e rawEntry) video() Video {
 	if ch == "" {
 		ch = e.Uploader
 	}
-	return Video{VideoID: e.ID, Title: e.Title, Channel: ch, Thumb: Thumb(e.ID), Duration: e.Duration, Views: e.Views}
+	v := Video{VideoID: e.ID, Title: e.Title, Channel: ch, Thumb: Thumb(e.ID), Duration: e.Duration, Views: e.Views}
+	if ValidChannelID(e.ChannelID) {
+		v.ChannelID = e.ChannelID
+	}
+	if e.Timestamp > 0 {
+		v.Uploaded = int64(e.Timestamp)
+	}
+	return v
 }
+
+// approxDate makes flat lists carry an upload time: yt-dlp turns YouTube's
+// "3 years ago" into a timestamp. Without it every flat entry has none.
+var approxDate = []string{"--extractor-args", "youtubetab:approximate_date"}
 
 // Search returns up to n results for query q, skipping the first offset.
 // more reports that YouTube had a full page, so a later page may exist.
@@ -194,7 +254,7 @@ func (c *Client) Search(ctx context.Context, q string, offset, n int) (vids []Vi
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	args := []string{"--flat-playlist", "-J"}
+	args := append([]string{"--flat-playlist", "-J"}, approxDate...)
 	if offset > 0 {
 		// yt-dlp pages through YouTube's continuations itself; the skipped
 		// entries cost about one extra request, not a full re-run.
@@ -229,14 +289,20 @@ func (c *Client) Search(ctx context.Context, q string, offset, n int) (vids []Vi
 	return vids, more, nil
 }
 
+type rawThumb struct {
+	URL    string  `json:"url"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
+
 type rawHit struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Channel    string `json:"channel"`
-	Uploader   string `json:"uploader"`
-	Thumbnails []struct {
-		URL string `json:"url"`
-	} `json:"thumbnails"`
+	ID         string     `json:"id"`
+	Title      string     `json:"title"`
+	Channel    string     `json:"channel"`
+	Uploader   string     `json:"uploader"`
+	Handle     string     `json:"uploader_id"`            // "@name" on channels
+	Subs       float64    `json:"channel_follower_count"` // null decodes as 0
+	Thumbnails []rawThumb `json:"thumbnails"`
 }
 
 // parsePlaylistHits keeps playlist entries (PL…/RD… IDs) of a flat search page
@@ -328,8 +394,8 @@ func (c *Client) Playlist(ctx context.Context, id string, max int) (Playlist, er
 
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	out, err := c.run(ctx, "--flat-playlist", "-J", "--playlist-end", fmt.Sprint(max),
-		"https://www.youtube.com/playlist?list="+id)
+	out, err := c.run(ctx, append([]string{"--flat-playlist", "-J", "--playlist-end", fmt.Sprint(max)},
+		append(approxDate, "https://www.youtube.com/playlist?list="+id)...)...)
 	if err != nil {
 		return Playlist{}, err
 	}

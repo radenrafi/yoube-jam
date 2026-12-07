@@ -1,3 +1,5 @@
+import type { AddItem } from './api/protocol'
+
 export function fmtTime(sec: number): string {
   if (!isFinite(sec) || sec < 0) sec = 0
   sec = Math.floor(sec)
@@ -59,15 +61,78 @@ export function looksLikePlaylist(s: string): boolean {
   return /(youtube\.com|youtu\.be)\//i.test(s) && /[?&]list=[A-Za-z0-9_-]{10,}/.test(s)
 }
 
-// Search rows: playlists sit among the songs at fixed slots (2nd, 5th, 8th row).
-// Fewer songs than slots: the leftover playlists go to the end.
+export function looksLikeChannel(s: string): boolean {
+  s = s.trim()
+  return /youtube\.com\/(channel\/UC[A-Za-z0-9_-]{22}|@[^\s/?#]{3,})/i.test(s)
+}
+
+/**
+ * "3 tahun lalu" (short: "3 thn lalu") for an upload time in unix seconds; ''
+ * when unknown. Counts calendar months and years in UTC, the way yt-dlp builds
+ * the time from YouTube's "3 years ago": with fixed-length years, a video from
+ * exactly one year ago (365 days) would read "11 bulan lalu".
+ */
+export function fmtAgo(sec: number | undefined, short = false, now = Date.now()): string {
+  if (!sec || sec <= 0 || sec * 1000 > now) return ''
+  const a = new Date(sec * 1000)
+  const b = new Date(now)
+  let months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth()
+  if (b.getUTCDate() < a.getUTCDate()) months--
+  const days = Math.floor((now - sec * 1000) / 86_400_000)
+  if (months >= 12) return `${Math.floor(months / 12)} ${short ? 'thn' : 'tahun'} lalu`
+  if (months >= 1) return `${months} ${short ? 'bln' : 'bulan'} lalu`
+  if (days >= 7) return `${Math.floor(days / 7)} ${short ? 'mgg' : 'minggu'} lalu`
+  if (days >= 1) return `${days} ${short ? 'hr' : 'hari'} lalu`
+  return 'hari ini'
+}
+
+/** The song fields a queue.add carries, from a search result or a queue item. */
+export function toAddItem(v: {
+  videoId: string
+  title: string
+  channel: string
+  channelId?: string
+  duration: number
+  views: number
+  uploaded?: number
+}): AddItem {
+  return {
+    videoId: v.videoId,
+    title: v.title,
+    channel: v.channel,
+    channelId: v.channelId,
+    duration: v.duration,
+    views: v.views,
+    uploaded: v.uploaded,
+  }
+}
+
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/** A channel the query names: same name, or the query is the start of it. */
+export function channelMatches(title: string, q: string): boolean {
+  const name = plain(title)
+  const query = plain(q)
+  return query.length >= 2 && name.startsWith(query)
+}
+
+export type SearchRow<S, L, C> = { song: S } | { list: L } | { chan: C }
+
+// Search rows: playlists sit among the songs at fixed slots (2nd, 5th, 8th
+// row), other channels at the 6th and 10th. Fewer songs than slots: the
+// leftovers go to the end. The first `top` channels (the ones the query
+// names) go above everything.
 export const PLAYLIST_SLOTS = [1, 4, 7]
-export function interleave<A, B>(songs: A[], lists: B[]): Array<{ song: A } | { list: B }> {
-  const rows: Array<{ song: A } | { list: B }> = []
+export const CHANNEL_SLOTS = [5, 9]
+export function interleave<S, L, C = never>(songs: S[], lists: L[], chans: C[] = [], top = 0): SearchRow<S, L, C>[] {
+  const rows: SearchRow<S, L, C>[] = chans.slice(0, top).map((chan) => ({ chan }))
+  const rest = chans.slice(top)
   let s = 0
   let l = 0
-  for (let i = 0; s < songs.length || l < lists.length; i++) {
+  let c = 0
+  for (let i = 0; s < songs.length || l < lists.length || c < rest.length; i++) {
     if (l < lists.length && (PLAYLIST_SLOTS[l] === i || s >= songs.length)) rows.push({ list: lists[l++] })
+    else if (c < rest.length && (CHANNEL_SLOTS[c] === i || s >= songs.length)) rows.push({ chan: rest[c++] })
     else rows.push({ song: songs[s++] })
   }
   return rows

@@ -241,7 +241,7 @@ func compareFields(t *testing.T, label string, goF []goField, tsF map[string]str
 			compareFields(t, label+"."+tsKey+"[]", structFields(g.sub, nil), tsFields(t, src, elem), src)
 			continue
 		}
-		if tsT != g.ts && !(g.ts == "string" && (tsT == "LockKey" || tsT == "LyricsMode")) {
+		if tsT != g.ts && !(g.ts == "string" && (tsT == "LockKey" || tsT == "LyricsMode" || tsT == "ChannelSort")) {
 			t.Errorf("%s.%s: protocol.ts has %q, server decodes %q", label, tsKey, tsT, g.ts)
 		}
 	}

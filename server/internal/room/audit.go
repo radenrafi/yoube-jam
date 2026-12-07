@@ -152,7 +152,7 @@ func onOff(b bool) string {
 func (r *Room) auditAfter(actor Member, env Envelope, pre auditPre) {
 	detail := pre.detail
 	switch env.Type {
-	case "search", "queue.add", "queue.addMany", "audit.get", "presence", "chat.send", "lyrics.set", "lyrics.offset":
+	case "search", "channel", "queue.add", "queue.addMany", "audit.get", "presence", "chat.send", "lyrics.set", "lyrics.offset":
 		return // lyrics.set/offset are logged when the async change lands
 	case "join":
 		if m := r.member(actor.ID); m != nil && m.Name != actor.Name {

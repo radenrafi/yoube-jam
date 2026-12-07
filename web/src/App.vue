@@ -20,6 +20,7 @@ import Icon from './components/Icon.vue'
 import TabBar, { type TabDef } from './components/TabBar.vue'
 import VoteBanner from './components/VoteBanner.vue'
 import WhatsNewDialog from './components/WhatsNewDialog.vue'
+import { channelRequest } from './composables/channel'
 import { motionOK } from './composables/festive'
 import { useMedia } from './composables/media'
 import { noticeVisible, unseenCount } from './composables/news'
@@ -79,6 +80,14 @@ const activeTab = computed<Tab>({
 function setTab(id: string) {
   activeTab.value = id as Tab
 }
+
+// a channel name was tapped (queue, playing song): its videos open in the
+// search tab, so bring that forward; SearchPanel opens the view itself
+watch(channelRequest, (r) => {
+  if (!r) return
+  activeTab.value = 'search'
+  sheetOpen.value = false
+})
 
 const search = ref<InstanceType<typeof SearchPanel>>()
 async function goSearch() {

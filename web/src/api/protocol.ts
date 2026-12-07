@@ -10,6 +10,8 @@ export interface Item {
   addedBy: string
   views: number // 0 = unknown
   bpm?: number // detected tempo, absent = unknown
+  channelId?: string // 'UC…': makes the channel name a link; absent = unknown
+  uploaded?: number // upload time, unix seconds; absent = unknown
 }
 
 export interface Clock {
@@ -115,9 +117,11 @@ export interface Video {
   videoId: string
   title: string
   channel: string
+  channelId: string // 'UC…', '' = unknown
   thumb: string
   duration: number
   views: number // 0 = unknown
+  uploaded: number // upload time, unix seconds, 0 = unknown; approximate in lists
 }
 
 export interface PlaylistInfo {
@@ -134,11 +138,25 @@ export interface PlaylistHit {
   thumb: string // '' = none
 }
 
+// a channel: found by keyword search, or the head of an opened channel page
+export interface ChannelHit {
+  id: string
+  title: string
+  handle: string // '@name', '' = none
+  thumb: string // avatar, '' = none
+  subs: number // 0 = unknown
+}
+
+// order of a channel page
+export type ChannelSort = 'popular' | 'latest'
+
 export interface SearchResult {
   items: Video[]
   playlist?: PlaylistInfo
   playlists?: PlaylistHit[]
-  more?: boolean // another page of keyword results can be fetched
+  channels?: ChannelHit[] // channels matching a keyword search (first page)
+  channel?: ChannelHit // reply to `channel`: the page's head (title '' = unknown)
+  more?: boolean // another page of results can be fetched
   error?: string
 }
 
@@ -146,8 +164,10 @@ export interface AddItem {
   videoId: string
   title: string
   channel: string
+  channelId?: string
   duration: number
   views: number
+  uploaded?: number
 }
 
 // room chat; kept in server memory only, not part of State
@@ -192,7 +212,9 @@ export interface Commands {
   join: { name: string }
   // offset: keyword results to skip (search paging)
   search: { q: string; reqId: number; offset?: number }
-  'queue.add': { input?: string; videoId?: string; title?: string; channel?: string; duration?: number; views?: number; next?: boolean }
+  // one page of a channel's videos; ref = channel id or a pasted channel link. Answered with searchResult
+  channel: { ref: string; sort: ChannelSort; reqId: number; offset?: number }
+  'queue.add': { input?: string; videoId?: string; title?: string; channel?: string; channelId?: string; duration?: number; views?: number; uploaded?: number; next?: boolean }
   'queue.addMany': { items: AddItem[]; next?: boolean }
   'queue.remove': { id: string }
   'queue.move': { id: string; afterId: string }

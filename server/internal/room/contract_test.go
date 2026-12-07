@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"youbejam/internal/lyrics"
+	"youbejam/internal/ytdlp"
 )
 
 const (
@@ -138,6 +139,10 @@ func TestContractInterfaces(t *testing.T) {
 		"AuditEntry":  reflect.TypeOf(AuditEntry{}),
 		"ChatMessage": reflect.TypeOf(ChatMessage{}),
 		"State":       reflect.TypeOf(State{}),
+		// search replies (searchResult) carry the ytdlp types as they are
+		"Video":       reflect.TypeOf(ytdlp.Video{}),
+		"PlaylistHit": reflect.TypeOf(ytdlp.PlaylistHit{}),
+		"ChannelHit":  reflect.TypeOf(ytdlp.ChannelHit{}),
 	}
 	for name, rt := range types {
 		t.Run(name, func(t *testing.T) {
@@ -279,6 +284,16 @@ func TestContractPatchKeys(t *testing.T) {
 			t.Errorf("persistKeys has %q which is not a State field", k)
 		}
 	}
+}
+
+// ChannelSort must list exactly the orders the channel command knows.
+func TestContractChannelSort(t *testing.T) {
+	ts := map[string]bool{}
+	for _, k := range tsUnion(t, readFile(t, protocolTS), "ChannelSort") {
+		ts[k] = true
+	}
+	srv := map[string]bool{ytdlp.ChannelPopular: true, ytdlp.ChannelLatest: true}
+	diff(t, "ChannelSort", srv, ts)
 }
 
 // LyricsMode must list exactly the modes lyrics.set accepts.

@@ -904,7 +904,7 @@ const (
 )
 
 var commandLock = map[string]lockKind{
-	"join": lockNone, "search": lockNone, "presence": lockNone,
+	"join": lockNone, "search": lockNone, "channel": lockNone, "presence": lockNone,
 	"queue.add": lockQueue, "queue.addMany": lockQueue, "queue.remove": lockQueue, "queue.move": lockQueue, "queue.clear": lockQueue,
 	"play": lockPlayback, "pause": lockPlayback, "seek": lockPlayback, "next": lockPlayback,
 	"prev": lockPlayback, "playNow": lockPlayback,
@@ -1038,10 +1038,22 @@ func (r *Room) handle(clientID string, env Envelope) (err error) {
 				} else {
 					plsCh <- nil
 				}
+				chCh := make(chan []ytdlp.ChannelHit, 1)
+				if offset == 0 {
+					go func() {
+						h, _ := r.cfg.Yt.SearchChannels(r.ctx, p.Q, 2)
+						chCh <- h
+					}()
+				} else {
+					chCh <- nil
+				}
 				items, more, err = r.cfg.Yt.Search(r.ctx, p.Q, offset, searchPage)
 				more = more && offset+searchPage < searchMax
 				if h := <-plsCh; len(h) > 0 {
 					res["playlists"] = h
+				}
+				if h := <-chCh; len(h) > 0 {
+					res["channels"] = h
 				}
 			}
 			res["items"] = items
@@ -1055,15 +1067,83 @@ func (r *Room) handle(clientID string, env Envelope) (err error) {
 			r.out.Send(clientID, Encode("searchResult", res))
 		}()
 
+	case "channel":
+		p, err := decode[struct {
+			Ref    string `json:"ref"`
+			Sort   string `json:"sort"`
+			ReqID  int    `json:"reqId"`
+			Offset int    `json:"offset"`
+		}](env.Payload)
+		if err != nil {
+			return err
+		}
+		// ref is a channel id, or a pasted link to a channel page
+		id, handle, ok := ytdlp.ParseChannelRef(p.Ref)
+		if !ok {
+			// answered like any other failure: the client is waiting for this reqId
+			r.out.Send(clientID, Encode("searchResult", map[string]any{"reqId": p.ReqID, "items": []ytdlp.Video{},
+				"more": false, "error": "link channel tidak dikenali"}))
+			return nil
+		}
+		offset := max(p.Offset, 0)
+		if offset >= searchMax {
+			r.out.Send(clientID, Encode("searchResult", map[string]any{"reqId": p.ReqID, "items": []ytdlp.Video{}, "more": false}))
+			return nil
+		}
+		order := ytdlp.ChannelPopular
+		if p.Sort == ytdlp.ChannelLatest {
+			order = ytdlp.ChannelLatest
+		}
+		go func() {
+			res := map[string]any{"reqId": p.ReqID, "items": []ytdlp.Video{}, "more": false}
+			defer func() { r.out.Send(clientID, Encode("searchResult", res)) }()
+			if id == "" {
+				var err error
+				if id, err = r.cfg.Yt.ResolveHandle(r.ctx, handle); err != nil {
+					res["error"] = err.Error()
+					return
+				}
+			}
+			// the head is a bonus, first page only: its failure never hides the videos
+			head := ytdlp.ChannelHit{ID: id}
+			infoCh := make(chan ytdlp.ChannelHit, 1)
+			if offset == 0 {
+				go func() {
+					h, _ := r.cfg.Yt.ChannelInfo(r.ctx, id)
+					infoCh <- h
+				}()
+			} else {
+				infoCh <- head
+			}
+			items, more, err := r.cfg.Yt.ChannelVideos(r.ctx, id, order, offset, searchPage)
+			if h := <-infoCh; h.ID != "" {
+				head = h
+			}
+			if head.Title == "" && len(items) > 0 {
+				head.Title = items[0].Channel
+			}
+			res["channel"] = head
+			if err != nil {
+				res["error"] = err.Error()
+				return
+			}
+			if items != nil {
+				res["items"] = items
+			}
+			res["more"] = more && offset+searchPage < searchMax
+		}()
+
 	case "queue.add":
 		p, err := decode[struct {
-			Input    string  `json:"input"`
-			VideoID  string  `json:"videoId"`
-			Title    string  `json:"title"`
-			Channel  string  `json:"channel"`
-			Duration float64 `json:"duration"`
-			Views    int64   `json:"views"`
-			Next     bool    `json:"next"`
+			Input     string  `json:"input"`
+			VideoID   string  `json:"videoId"`
+			Title     string  `json:"title"`
+			Channel   string  `json:"channel"`
+			ChannelID string  `json:"channelId"`
+			Duration  float64 `json:"duration"`
+			Views     int64   `json:"views"`
+			Uploaded  int64   `json:"uploaded"`
+			Next      bool    `json:"next"`
 		}](env.Payload)
 		if err != nil {
 			return err
@@ -1078,8 +1158,9 @@ func (r *Room) handle(clientID string, env Envelope) (err error) {
 		}
 		by := m.Name
 		if p.Title != "" {
-			r.addItem(clientID, Item{VideoID: vid, Title: p.Title, Channel: p.Channel,
-				Thumb: ytdlp.Thumb(vid), Duration: math.Max(0, p.Duration), Views: max(0, p.Views), AddedBy: by}, p.Next)
+			r.addItem(clientID, Item{VideoID: vid, Title: p.Title, Channel: p.Channel, ChannelID: cleanChannelID(p.ChannelID),
+				Thumb: ytdlp.Thumb(vid), Duration: math.Max(0, p.Duration), Views: max(0, p.Views),
+				Uploaded: cleanUploaded(p.Uploaded), AddedBy: by}, p.Next)
 			return nil
 		}
 		r.out.Send(clientID, Encode("toast", map[string]any{"msg": "Mengambil info video…", "kind": "info"}))
@@ -1090,18 +1171,20 @@ func (r *Room) handle(clientID string, env Envelope) (err error) {
 					r.out.Send(clientID, Encode("toast", map[string]any{"msg": "Gagal: " + err.Error(), "kind": "error"}))
 					return
 				}
-				r.addItem(clientID, Item{VideoID: v.VideoID, Title: v.Title, Channel: v.Channel,
-					Thumb: v.Thumb, Duration: v.Duration, Views: v.Views, AddedBy: by}, p.Next)
+				r.addItem(clientID, Item{VideoID: v.VideoID, Title: v.Title, Channel: v.Channel, ChannelID: v.ChannelID,
+					Thumb: v.Thumb, Duration: v.Duration, Views: v.Views, Uploaded: cleanUploaded(v.Uploaded), AddedBy: by}, p.Next)
 			})
 		}()
 
 	case "queue.addMany":
 		type addReq struct {
-			VideoID  string  `json:"videoId"`
-			Title    string  `json:"title"`
-			Channel  string  `json:"channel"`
-			Duration float64 `json:"duration"`
-			Views    int64   `json:"views"`
+			VideoID   string  `json:"videoId"`
+			Title     string  `json:"title"`
+			Channel   string  `json:"channel"`
+			ChannelID string  `json:"channelId"`
+			Duration  float64 `json:"duration"`
+			Views     int64   `json:"views"`
+			Uploaded  int64   `json:"uploaded"`
 		}
 		p, err := decode[struct {
 			Items []addReq `json:"items"`
@@ -1119,8 +1202,9 @@ func (r *Room) handle(clientID string, env Envelope) (err error) {
 			if !ok || a.Title == "" {
 				continue
 			}
-			items = append(items, Item{VideoID: vid, Title: a.Title, Channel: a.Channel,
-				Thumb: ytdlp.Thumb(vid), Duration: math.Max(0, a.Duration), Views: max(0, a.Views), AddedBy: m.Name})
+			items = append(items, Item{VideoID: vid, Title: a.Title, Channel: a.Channel, ChannelID: cleanChannelID(a.ChannelID),
+				Thumb: ytdlp.Thumb(vid), Duration: math.Max(0, a.Duration), Views: max(0, a.Views),
+				Uploaded: cleanUploaded(a.Uploaded), AddedBy: m.Name})
 		}
 		if len(items) == 0 {
 			return fmt.Errorf("tidak ada lagu yang bisa ditambahkan")
@@ -1591,6 +1675,24 @@ const (
 	searchPage = 12
 	searchMax  = 96
 )
+
+// cleanChannelID keeps a client's channel id only when it is one: other
+// clients get it back as a link target.
+func cleanChannelID(s string) string {
+	if ytdlp.ValidChannelID(s) {
+		return s
+	}
+	return ""
+}
+
+// cleanUploaded drops an upload time that cannot be real (negative or ahead
+// of the clock by more than a day).
+func cleanUploaded(sec int64) int64 {
+	if sec <= 0 || sec > time.Now().Add(24*time.Hour).Unix() {
+		return 0
+	}
+	return sec
+}
 
 func (r *Room) addItem(clientID string, it Item, next bool) {
 	if r.enqueue(clientID, []Item{it}, next) {

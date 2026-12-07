@@ -3,8 +3,9 @@ import { computed, ref, watch } from 'vue'
 import draggable from 'vuedraggable'
 import type { Item } from '../api/protocol'
 import { useRoom } from '../stores/room'
-import { fmtCount, fmtTime, fmtViews } from '../util'
+import { fmtAgo, fmtCount, fmtTime, fmtViews, toAddItem } from '../util'
 import BpmTag from './BpmTag.vue'
+import ChannelLink from './ChannelLink.vue'
 import Icon from './Icon.vue'
 
 const room = useRoom()
@@ -101,6 +102,13 @@ function clearQueue() {
           <img :src="element.thumb" alt="" class="h-11 w-[72px] shrink-0 rounded-[10px] object-cover" loading="lazy" />
           <div class="min-w-0 flex-1">
             <p class="break-words text-[15px] font-medium leading-snug">{{ element.title }}</p>
+            <!-- the video: whose it is and how old; the line below is about the queue -->
+            <p v-if="element.channel || element.uploaded" class="flex min-w-0 flex-wrap items-center gap-x-2 text-[13px] text-muted">
+              <ChannelLink v-if="element.channel" :name="element.channel" :id="element.channelId" />
+              <span v-if="element.uploaded" class="shrink-0 tabular-nums" :title="fmtAgo(element.uploaded)">
+                {{ fmtAgo(element.uploaded, true) }}
+              </span>
+            </p>
             <p class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted">
               <span class="shrink-0 tabular-nums">{{ element.duration ? fmtTime(element.duration) : 'LIVE' }}</span>
               <span v-if="element.views" class="flex shrink-0 items-center gap-1 tabular-nums" :title="fmtViews(element.views)">
@@ -161,7 +169,7 @@ function clearQueue() {
             class="press flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-fg"
             :aria-label="`Tambah lagi ke antrian: ${it.title}`"
             title="Tambah lagi ke antrian"
-            @click="room.send('queue.add', { videoId: it.videoId, title: it.title, channel: it.channel, duration: it.duration, views: it.views })"
+            @click="room.send('queue.add', toAddItem(it))"
           >
             <Icon name="plus" :size="18" />
           </button>
