@@ -16,6 +16,11 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 4,
+    date: '2026-12-07',
+    items: ['Saat Tema Natal menyala, pohon natal di bawah antrian (layar lebar) bergoyang tertiup angin. Sinterklas mendarat dulu di salju di antara pohon itu, lalu terbang ke atas video.'],
+  },
+  {
     id: 3,
     date: '2026-12-07',
     items: ['Saat Tema Natal menyala, sinterklas dan keretanya sesekali mampir mendarat di atas video.'],
