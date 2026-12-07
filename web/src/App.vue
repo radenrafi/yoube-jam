@@ -240,7 +240,7 @@ function rename() {
   <!-- desktop: rail | page | "Sedang diputar", the banner row above and the player bar below.
        Phones: everything stacks; the player is a sheet and the dock is fixed. -->
   <div
-    class="lg:grid lg:h-dvh lg:grid-cols-[84px_minmax(0,1fr)_300px] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-x-3 lg:p-3 xl:grid-cols-[88px_minmax(0,1fr)_360px] xl:gap-x-4 xl:p-4"
+    class="lg:grid lg:h-dvh lg:grid-cols-[84px_minmax(0,1fr)_300px] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-x-3 lg:p-3 xl:grid-cols-[88px_minmax(0,1fr)_420px] xl:gap-x-4 xl:p-4"
   >
     <NavRail
       v-if="isLg"

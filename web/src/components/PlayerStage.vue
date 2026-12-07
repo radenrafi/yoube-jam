@@ -48,7 +48,7 @@ const GROVE = 128
 const ROW = 52 // one coming song
 const free = computed(() => {
   const column = vh.value - (isXl.value ? 136 : 124) // page padding and the player bar
-  const video = ((isXl.value ? 336 : 276) * 9) / 16
+  const video = ((isXl.value ? 396 : 276) * 9) / 16
   // top padding, title row, video, the song's info (two-line title), gaps
   return column - ((christmas.value ? 32 : 8) + 48 + video + 16 + 100 + 16 + 12) - (lyricsOpen.value ? LYRICS_MIN : 0)
 })
@@ -62,6 +62,8 @@ const upNextMax = computed(() => {
   // with the lyrics open a short screen keeps only the list's heading
   return Math.max(lyricsOpen.value ? 0 : 1, Math.min(lyricsOpen.value ? 3 : 5, rows))
 })
+// where not even that heading fits beside the lyrics, the list gives way to them
+const listFits = computed(() => !lyricsOpen.value || free.value >= 0)
 
 const closeBtn = ref<HTMLButtonElement>()
 const hidden = computed(() => props.sheet && !props.open)
@@ -267,7 +269,7 @@ onBeforeUnmount(() => {
 
         <!-- mt-auto: it keeps its place at the foot whether or not the lyrics are open -->
         <UpNextList
-          v-if="!sheet && !theater"
+          v-if="!sheet && !theater && listFits"
           class="mt-auto shrink-0 border-t border-line pt-1"
           :max="upNextMax"
           @queue="emit('queue')"

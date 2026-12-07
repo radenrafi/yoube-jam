@@ -241,7 +241,7 @@ Achromatic white-on-glass over a song-tinted room, with one rose used sparingly 
 **Character:** One family, Apple's own, so the glass reads as native rather than themed. Hierarchy comes from size, weight 600 and negative tracking at title sizes, not from a second face.
 
 ### Hierarchy
-- **Title** (600, 22px in the phone sheet / 26px in the desktop theater, 1.25, -0.02em): the now-playing song title, balanced, wrapping in full (never clamped). The largest text in the app. In the 300 to 360px desktop column it steps down to Headline size so a long title still wraps in full.
+- **Title** (600, 22px in the phone sheet / 26px in the desktop theater, 1.25, -0.02em): the now-playing song title, balanced, wrapping in full (never clamped). The largest text in the app. In the 300 to 420px desktop column it steps down to Headline size so a long title still wraps in full.
 - **Headline** (600, 20px, -0.015em): panel headings ("Berikutnya") and dialog titles.
 - **Section** (600, 17px): sub-section headings inside panels (Volume host, Crossfade, Equalizer, Ikut gabung, Nama, Tampilan), the "Sedang diputar" column title and the wordmark.
 - **Body** (500, 15px, 1.375): row titles, up-next card title, artist line under the title (400, muted).
@@ -261,12 +261,12 @@ Achromatic white-on-glass over a song-tinted room, with one rose used sparingly 
 Two layouts, switched at 1024px, around one player that is never unmounted and never moves in the DOM (the synced YouTube IFrame must survive every layout change; only its classes change).
 
 - **Phones and tablets (below 1024px):** the active tab's content fills the page under a sticky glass header (bottom corners 22px, safe-area top padding). At the bottom, a fixed dock holds a 64px glass mini-player stacked 8px above a 64px floating capsule tab bar, 12px side gutters, safe-area bottom padding. A scroll-edge gradient from transparent to night sits behind the dock so text never collides with it. Tab content reserves `10.5rem + safe-area` bottom padding. Tapping the mini-player raises the player as a full-screen sheet (28px top corners) that slides off-screen when closed but stays mounted and inert.
-- **Desktop (1024px and above):** a full-viewport grid. An 84px navigation rail on the left (88px from 1280px), the active page in a glass panel in the middle (`minmax(0,1fr)`), the "Sedang diputar" column on the right (300px, 360px from 1280px), and an 88px player bar across the bottom. 12px outer padding and gaps, 16px from 1280px. The disconnect and update banners take a row of their own above the page and the column, so they show in every mode.
+- **Desktop (1024px and above):** a full-viewport grid. An 84px navigation rail on the left (88px from 1280px), the active page in a glass panel in the middle (`minmax(0,1fr)`), the "Sedang diputar" column on the right (300px, 420px from 1280px), and an 88px player bar across the bottom. 12px outer padding and gaps, 16px from 1280px. The disconnect and update banners take a row of their own above the page and the column, so they show in every mode.
 - **Theater (desktop, per device):** the "Sedang diputar" column spans the page's place and the page is hidden. The video sizes itself so it and the song's info fit the viewport, width `min(100%, (100dvh - 22rem) * 16/9)`; the lyrics, when on, become a 300px column beside it. It is entered and left from the expand button in the column's title row or in the bar, and left by Esc, by picking a destination in the rail, or by tapping a channel name. Remembered in `yj:theater`.
 
 Pages keep a readable measure on wide screens: the queue caps at 48rem and chat at 40rem (both centred), Setelan at 42rem. From 1280px, search rows, crossfade beside DJ EQ, and the host's tools beside the member list sit in two columns; below that they are one column. Inside panels the rhythm is 16px padding on phones and 20px on desktop, 20px between sections (separated by hairlines), 2px between rows, 6px inside a row, 12px between a thumbnail and its text.
 
-The "Sedang diputar" column fits its content to the viewport height in this order: the lyrics first (when on), then the coming songs (up to five, three with lyrics, down to the heading alone on a short screen), then the Christmas grove. If a long title breaks the estimate, the column scrolls.
+The "Sedang diputar" column fits its content to the viewport height in this order: the lyrics first (when on), then the coming songs (up to five, three with lyrics, down to the heading alone on a short screen, and gone where the lyrics leave no room for it), then the Christmas grove. If a long title breaks the estimate, the column scrolls.
 
 ## Elevation & Depth
 
