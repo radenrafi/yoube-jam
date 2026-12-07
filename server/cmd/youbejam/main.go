@@ -34,6 +34,7 @@ import (
 	"youbejam/internal/soundboard"
 	"youbejam/internal/store"
 	"youbejam/internal/viz"
+	"youbejam/internal/waveform"
 	"youbejam/internal/ytdlp"
 	"youbejam/web"
 )
@@ -56,6 +57,7 @@ func main() {
 		bpmOn     = flag.Bool("bpm", true, "detect track tempos (needs ffmpeg) to beat-match crossfades")
 		soundOn   = flag.Bool("soundboard", true, "soundboard: effects from myinstants.com played on the host (downloads mp3 files; needs pw-play or mpv)")
 		vizOn     = flag.Bool("viz", true, "send audio levels (captured from the host output with pw-record) so client backgrounds move with the music")
+		waveOn    = flag.Bool("waveform", true, "draw the seek bar from the song's audio (needs ffmpeg)")
 		djOn      = flag.Bool("djeq", true, "DJ EQ: low/mid/high knobs as ffmpeg filters on the mpv decks (music only)")
 	)
 	flag.Parse()
@@ -67,7 +69,7 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	slog.SetDefault(log)
 
-	if err := run(log, *addr, *video, *maxHeight, *ytdlPath, *jsRuntime, *sink, *eqDir, *dataDir, *token, strings.Fields(*mpvArgs), *lyricsOn, *bpmOn, *vizOn, *soundOn, *djOn); err != nil {
+	if err := run(log, *addr, *video, *maxHeight, *ytdlPath, *jsRuntime, *sink, *eqDir, *dataDir, *token, strings.Fields(*mpvArgs), *lyricsOn, *bpmOn, *vizOn, *soundOn, *djOn, *waveOn); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
@@ -88,7 +90,7 @@ func findYtdlp(flagPath string) (string, error) {
 	return "", errors.New("yt-dlp tidak ditemukan; pasang atau pakai -ytdlp")
 }
 
-func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsRuntime, sink, eqDir, dataDir, token string, mpvArgs []string, lyricsOn, bpmOn, vizOn, soundOn, djOn bool) error {
+func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsRuntime, sink, eqDir, dataDir, token string, mpvArgs []string, lyricsOn, bpmOn, vizOn, soundOn, djOn, waveOn bool) error {
 	ytdlPath, err := findYtdlp(ytdlFlag)
 	if err != nil {
 		return err
@@ -152,6 +154,15 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 			bpmSvc = bpm.NewService(ctx, ff, yt.AudioStream, 2, log)
 		} else {
 			log.Warn("ffmpeg tidak ditemukan, sinkron BPM mati")
+		}
+	}
+
+	var waveSvc *waveform.Service
+	if waveOn {
+		if ff, err := exec.LookPath("ffmpeg"); err == nil {
+			waveSvc = waveform.NewService(ctx, ff, yt.AudioStream, filepath.Join(dataDir, "waveform"), log)
+		} else {
+			log.Warn("ffmpeg tidak ditemukan, waveform mati")
 		}
 	}
 
@@ -368,6 +379,27 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 			VideoID string `json:"videoId"`
 			URL     string `json:"url"`
 		}{it.VideoID, u})
+	})
+	// Loudness shape for the seek bar, of the playing song or the next one
+	// (fetched early). The video comes from room state, like lyrics.
+	mux.HandleFunc("/api/waveform", func(w http.ResponseWriter, r *http.Request) {
+		if waveSvc == nil {
+			http.Error(w, "waveform mati", http.StatusNotFound)
+			return
+		}
+		it, ok := rm.UpcomingItem(r.URL.Query().Get("videoId"))
+		if !ok {
+			http.Error(w, "lagu sudah berganti", http.StatusConflict)
+			return
+		}
+		peaks, err := waveSvc.Get(r.Context(), it.VideoID, it.Duration)
+		if err != nil {
+			http.Error(w, "waveform tidak tersedia", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(map[string]any{"videoId": it.VideoID, "peaks": peaks})
 	})
 	mux.Handle("/", spa(web.FS()))
 

@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
 
     <div class="mx-auto flex w-full flex-1 flex-col gap-6 pt-2 lg:max-w-[960px] lg:gap-7 lg:py-2">
       <div
-        class="relative mx-auto w-full lg:w-[min(100%,calc((100dvh-24rem)*16/9))]"
+        class="relative mx-auto w-full lg:w-[min(100%,calc((100dvh-26rem)*16/9))]"
         :class="sheet && !lyricsOpen ? 'touch-none' : ''"
         @pointerdown="down"
         @pointermove="move"
@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
           <Icon name="lyrics" :size="20" />
         </button>
       </div>
-      <div class="mx-auto w-full space-y-5 lg:w-[min(100%,calc((100dvh-24rem)*16/9))]">
+      <div class="mx-auto w-full space-y-5 lg:w-[min(100%,calc((100dvh-26rem)*16/9))]">
         <NowPlaying />
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-3">
           <VolumeControl class="lg:min-w-0 lg:flex-1" />

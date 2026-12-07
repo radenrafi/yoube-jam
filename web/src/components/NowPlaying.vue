@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoom } from '../stores/room'
 import { fmtTime, fmtViews } from '../util'
 import Icon from './Icon.vue'
+import WaveformSeek from './WaveformSeek.vue'
 
 const room = useRoom()
 const cur = computed(() => room.state?.current ?? null)
@@ -14,17 +15,17 @@ const canSeek = computed(() => canPlay.value && duration.value > 0)
 const dragging = ref(false)
 const dragValue = ref(0)
 const shown = computed(() => (dragging.value ? dragValue.value : room.position))
-const pct = computed(() => (duration.value > 0 ? (shown.value / duration.value) * 100 : 0))
 
-function onInput(e: Event) {
+let release: number | undefined
+function onInput(pos: number) {
+  window.clearTimeout(release)
   dragging.value = true
-  dragValue.value = Number((e.target as HTMLInputElement).value)
+  dragValue.value = pos
 }
-function onChange(e: Event) {
-  const pos = Number((e.target as HTMLInputElement).value)
+function onChange(pos: number) {
   room.send('seek', { pos })
   // keep showing the target until the server confirms
-  window.setTimeout(() => (dragging.value = false), 400)
+  release = window.setTimeout(() => (dragging.value = false), 400)
 }
 
 function toggle() {
@@ -66,21 +67,8 @@ function toggle() {
     </div>
 
     <div>
-      <input
-        type="range"
-        class="slider scrub w-full"
-        min="0"
-        :max="Math.max(1, duration)"
-        step="0.5"
-        :value="shown"
-        :disabled="!canSeek"
-        :style="{ '--pct': pct + '%' }"
-        aria-label="Posisi"
-        :aria-valuetext="fmtTime(shown)"
-        @input="onInput"
-        @change="onChange"
-      />
-      <div class="-mt-0.5 flex items-center justify-between text-xs font-medium tabular-nums text-faint">
+      <WaveformSeek :seeking="dragging ? dragValue : null" :disabled="!canSeek" @input="onInput" @change="onChange" />
+      <div class="mt-1.5 flex items-center justify-between text-xs font-medium tabular-nums text-faint">
         <span>{{ fmtTime(shown) }}</span>
         <span
           v-if="room.tempo"
