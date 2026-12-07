@@ -7,14 +7,17 @@ import AuditDialog from './components/AuditDialog.vue'
 import JumpscareOverlay from './components/JumpscareOverlay.vue'
 import MembersPanel from './components/MembersPanel.vue'
 import MiniPlayer from './components/MiniPlayer.vue'
+import MorePanel from './components/MorePanel.vue'
+import NavRail from './components/NavRail.vue'
 import NewsNotice from './components/NewsNotice.vue'
+import PlayerBar from './components/PlayerBar.vue'
 import PlayerStage from './components/PlayerStage.vue'
 import QueuePanel from './components/QueuePanel.vue'
 import SearchPanel from './components/SearchPanel.vue'
+import SettingsPanel from './components/SettingsPanel.vue'
 import SoundboardPanel from './components/SoundboardPanel.vue'
 import ChatPanel from './components/ChatPanel.vue'
 import ChristmasBurst from './components/ChristmasBurst.vue'
-import ChristmasGrove from './components/ChristmasGrove.vue'
 import SantaFlight from './components/SantaFlight.vue'
 import FestiveTrim from './components/FestiveTrim.vue'
 import Icon from './components/Icon.vue'
@@ -23,6 +26,7 @@ import VoteBanner from './components/VoteBanner.vue'
 import WhatsNewDialog from './components/WhatsNewDialog.vue'
 import { channelRequest } from './composables/channel'
 import { motionOK } from './composables/festive'
+import { theater } from './composables/layout'
 import { useMedia } from './composables/media'
 import { noticeVisible, unseenCount } from './composables/news'
 import { loadSoundInfo, soundboardAvailable } from './composables/sounds'
@@ -34,12 +38,14 @@ onMounted(() => {
   loadSoundInfo()
 })
 
-// lg (>=1024): stage + side panel. xl (>=1280): queue gets its own column.
+// lg (>=1024): rail | page | "Sedang diputar" column, over a full-width player
+// bar. Below it: one page, the mini-player and a dock, the player in a sheet.
 const isLg = useMedia('(min-width: 1024px)')
-const isXl = useMedia('(min-width: 1280px)')
 
-type Tab = 'queue' | 'search' | 'sound' | 'audio' | 'chat' | 'people'
-const TAB_IDS: Tab[] = ['queue', 'search', 'sound', 'audio', 'chat', 'people']
+type Tab = 'queue' | 'search' | 'sound' | 'audio' | 'chat' | 'people' | 'settings' | 'more'
+const TAB_IDS: Tab[] = ['queue', 'search', 'sound', 'audio', 'chat', 'people', 'settings', 'more']
+// phones reach these through the dock's "Lainnya"; the rail lists them itself
+const MORE_TABS: Tab[] = ['audio', 'people', 'settings']
 const TAB_KEY = 'yj:tab'
 function savedTab(): Tab {
   try {
@@ -52,22 +58,34 @@ function savedTab(): Tab {
 const tab = ref<Tab>(savedTab())
 
 const queueCount = computed(() => room.state?.queue.length ?? 0)
-const tabs = computed<TabDef[]>(() => {
+const mainTabs = computed<TabDef[]>(() => {
   const all: TabDef[] = [
     { id: 'queue', label: 'Antrian', icon: 'list', badge: queueCount.value },
     { id: 'search', label: 'Cari', icon: 'search' },
     { id: 'sound', label: 'Suara', icon: 'waveform' },
-    { id: 'audio', label: 'Audio', icon: 'sliders' },
     { id: 'chat', label: 'Chat', icon: 'chat', badge: room.chatUnread.length },
-    { id: 'people', label: 'Orang', icon: 'users' },
   ]
-  return all.filter((t) => !(t.id === 'queue' && isXl.value) && !(t.id === 'sound' && !soundboardAvailable.value))
+  return all.filter((t) => t.id !== 'sound' || soundboardAvailable.value)
 })
-// On xl the queue has its own column, so a saved "queue" tab shows search.
+const railTabs = computed<TabDef[]>(() => {
+  const chat = mainTabs.value.findIndex((t) => t.id === 'chat')
+  return [
+    ...mainTabs.value.slice(0, chat),
+    { id: 'audio', label: 'Audio', icon: 'sliders' },
+    ...mainTabs.value.slice(chat),
+    { id: 'people', label: 'Orang', icon: 'users' },
+    { id: 'settings', label: 'Setelan', icon: 'settings', badge: unseenCount.value, divider: true },
+  ]
+})
+const dockTabs = computed<TabDef[]>(() => [
+  ...mainTabs.value,
+  { id: 'more', label: 'Lainnya', icon: 'more', badge: unseenCount.value },
+])
 const activeTab = computed<Tab>({
   get: () => {
     if (tab.value === 'sound' && !soundboardAvailable.value) return 'search'
-    return isXl.value && tab.value === 'queue' ? 'search' : tab.value
+    // "Lainnya" is a phone page; on desktop its nearest match is Setelan
+    return tab.value === 'more' && isLg.value ? 'settings' : tab.value
   },
   set: (t) => {
     tab.value = t
@@ -78,21 +96,48 @@ const activeTab = computed<Tab>({
     }
   },
 })
+// phones: a page behind "Lainnya" keeps that dock tab lit and gets a back pill
+const subPage = computed(() => !isLg.value && MORE_TABS.includes(activeTab.value))
+const dockTab = computed(() => (MORE_TABS.includes(activeTab.value) ? 'more' : activeTab.value))
+
+// Theater (desktop only): the video takes the page's place. Picking a page,
+// Esc or a tapped channel name brings the page back.
+const theaterOn = computed(() => isLg.value && theater.value)
+function onEsc(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || e.defaultPrevented) return
+  // a dialog or the lyrics sync bar owns this Esc
+  if (document.querySelector('[aria-modal="true"], [data-esc-owner]')) return
+  theater.value = false
+}
+watch(
+  theaterOn,
+  (on, _old, onCleanup) => {
+    if (!on) return
+    window.addEventListener('keydown', onEsc)
+    onCleanup(() => window.removeEventListener('keydown', onEsc))
+  },
+  { immediate: true },
+)
+
+/** Bring a page forward, out from under the sheet or the theater. */
+function show(t: Tab) {
+  activeTab.value = t
+  sheetOpen.value = false
+  theater.value = false
+}
 function setTab(id: string) {
-  activeTab.value = id as Tab
+  show(id as Tab)
 }
 
 // a channel name was tapped (queue, playing song): its videos open in the
 // search tab, so bring that forward; SearchPanel opens the view itself
 watch(channelRequest, (r) => {
-  if (!r) return
-  activeTab.value = 'search'
-  sheetOpen.value = false
+  if (r) show('search')
 })
 
 const search = ref<InstanceType<typeof SearchPanel>>()
 async function goSearch() {
-  activeTab.value = 'search'
+  show('search')
   await nextTick()
   search.value?.focus()
 }
@@ -104,10 +149,7 @@ function closeSheet() {
   sheetOpen.value = false
   mini.value?.focus()
 }
-function openQueue() {
-  sheetOpen.value = false
-  activeTab.value = 'queue'
-}
+const openQueue = () => show('queue')
 watch(isLg, (lg) => {
   if (lg) sheetOpen.value = false
 })
@@ -137,12 +179,11 @@ const onVisibility = () => (pageHidden.value = document.hidden)
 document.addEventListener('visibilitychange', onVisibility)
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibility))
 watchEffect(() =>
-  room.setChatVisible(activeTab.value === 'chat' && !pageHidden.value && !(sheetOpen.value && !isLg.value)),
+  room.setChatVisible(
+    activeTab.value === 'chat' && !pageHidden.value && !(sheetOpen.value && !isLg.value) && !theaterOn.value,
+  ),
 )
-function openChat() {
-  sheetOpen.value = false
-  activeTab.value = 'chat'
-}
+const openChat = () => show('chat')
 
 // name dialog
 const editingName = ref(!room.name)
@@ -196,85 +237,101 @@ function rename() {
 <template>
   <AmbientBackdrop :active="isLg || !sheetOpen" />
 
+  <!-- desktop: rail | page | "Sedang diputar", the banner row above and the player bar below.
+       Phones: everything stacks; the player is a sheet and the dock is fixed. -->
   <div
-    class="lg:grid lg:h-dvh lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[minmax(0,1fr)] lg:gap-3 lg:p-3 xl:grid-cols-[320px_minmax(0,1fr)_380px] xl:gap-4 xl:p-4"
+    class="lg:grid lg:h-dvh lg:grid-cols-[84px_minmax(0,1fr)_300px] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-x-3 lg:p-3 xl:grid-cols-[88px_minmax(0,1fr)_360px] xl:gap-x-4 xl:p-4"
   >
-    <!-- xl: queue column -->
-    <aside v-if="isXl" class="glass relative flex min-h-0 flex-col overflow-hidden rounded-[28px]" aria-label="Antrian">
-      <FestiveTrim cap lights />
-      <div
-        class="min-h-0 flex-1 overflow-y-auto px-3 pb-4"
-        :class="christmas ? 'pt-8 [mask-image:linear-gradient(to_bottom,#000_calc(100%-1.25rem),transparent)]' : 'pt-5'"
-      >
-        <QueuePanel @search="goSearch" />
-      </div>
-      <ChristmasGrove v-if="christmas" />
-    </aside>
+    <NavRail
+      v-if="isLg"
+      class="lg:col-start-1 lg:row-span-2 lg:row-start-1"
+      :tabs="railTabs"
+      :model-value="activeTab"
+      @update:model-value="setTab"
+      @rename="rename"
+    />
 
-    <!-- the one player: centre column on desktop, sheet on mobile -->
-    <PlayerStage :sheet="!isLg" :open="sheetOpen" class="lg:px-3" @close="closeSheet" @queue="openQueue">
-      <template v-if="isLg" #header>
-        <AppHeader class="mb-2 shrink-0" @rename="rename" />
-      </template>
-    </PlayerStage>
+    <header v-if="!isLg" class="glass sticky top-0 z-20 rounded-b-[22px] px-4 pt-[env(safe-area-inset-top)]">
+      <AppHeader @rename="rename" />
+      <FestiveTrim lights hang="below" />
+    </header>
 
-    <!-- side panel (desktop) / page (mobile) -->
-    <div class="lg:flex lg:min-h-0 lg:flex-col">
-      <header
-        v-if="!isLg"
-        class="glass sticky top-0 z-20 rounded-b-[22px] px-4 pt-[env(safe-area-inset-top)]"
+    <div
+      v-if="!room.connected && !room.kicked"
+      class="mx-4 mt-3 rounded-full bg-amber-400/15 px-4 py-2 text-center text-[13px] font-medium text-amber-300 shadow-[inset_0_0_0_0.5px_rgb(251_191_36/0.3)] lg:col-[2/-1] lg:row-start-1 lg:mx-0 lg:mb-3 lg:mt-0 xl:mb-4"
+      role="status"
+    >
+      Terputus dari host, mencoba menyambung lagi…
+    </div>
+    <!-- the host restarted with a newer build while this page stayed open -->
+    <div
+      v-else-if="room.updateReady && !room.kicked"
+      class="fill-glass mx-4 mt-3 flex items-center gap-3 rounded-[18px] py-1.5 pl-4 pr-1.5 lg:col-[2/-1] lg:row-start-1 lg:mx-0 lg:mb-3 lg:mt-0 xl:mb-4"
+      role="status"
+    >
+      <p class="min-w-0 flex-1 text-[13px] leading-snug">
+        <span class="font-medium">Versi baru tersedia.</span>
+        <span class="text-muted"> Musik di speaker tetap jalan.</span>
+      </p>
+      <button
+        type="button"
+        class="press h-11 shrink-0 rounded-full bg-white/[0.12] px-4 text-[13px] font-medium hover:bg-white/[0.2]"
+        @click="reload"
       >
-        <AppHeader @rename="rename" />
-        <FestiveTrim lights hang="below" />
-      </header>
+        Muat ulang
+      </button>
+    </div>
 
-      <div
-        v-if="!room.connected && !room.kicked"
-        class="mx-4 mt-3 rounded-full bg-amber-400/15 px-4 py-2 text-center text-[13px] font-medium text-amber-300 shadow-[inset_0_0_0_0.5px_rgb(251_191_36/0.3)] lg:mx-0 lg:mb-3 lg:mt-0"
-        role="status"
+    <!-- the page: one glass panel on desktop, the screen itself on phones -->
+    <Transition enter-from-class="opacity-0" enter-active-class="transition-opacity duration-300 ease-glass">
+      <section
+        v-show="!theaterOn"
+        class="lg:glass lg:relative lg:col-start-2 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden lg:rounded-[28px]"
       >
-        Terputus dari host, mencoba menyambung lagi…
-      </div>
-      <!-- the host restarted with a newer build while this page stayed open -->
-      <div
-        v-else-if="room.updateReady && !room.kicked"
-        class="fill-glass mx-4 mt-3 flex items-center gap-3 rounded-[18px] py-1.5 pl-4 pr-1.5 lg:mx-0 lg:mb-3 lg:mt-0"
-        role="status"
-      >
-        <p class="min-w-0 flex-1 text-[13px] leading-snug">
-          <span class="font-medium">Versi baru tersedia.</span>
-          <span class="text-muted"> Musik di speaker tetap jalan.</span>
-        </p>
-        <button
-          type="button"
-          class="press h-11 shrink-0 rounded-full bg-white/[0.12] px-4 text-[13px] font-medium hover:bg-white/[0.2]"
-          @click="reload"
-        >
-          Muat ulang
-        </button>
-      </div>
-
-      <section class="lg:glass lg:relative lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:rounded-[28px]">
         <FestiveTrim v-if="isLg" cap lights />
-        <div v-if="isLg" class="shrink-0 p-3" :class="christmas ? 'pt-8' : ''">
-          <TabBar variant="segmented" :tabs="tabs" :model-value="activeTab" @update:model-value="setTab" />
-        </div>
         <div
           role="tabpanel"
-          class="px-4 pb-[calc(10.5rem+env(safe-area-inset-bottom))] pt-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-5 lg:pt-1"
+          class="px-4 pb-[calc(10.5rem+env(safe-area-inset-bottom))] pt-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-5 lg:pb-5"
+          :class="christmas ? 'lg:pt-9' : 'lg:pt-5'"
         >
-          <QueuePanel v-if="!isXl" v-show="activeTab === 'queue'" @search="goSearch" />
+          <button
+            v-if="subPage"
+            type="button"
+            class="press -ml-1 mb-2 flex h-11 items-center gap-1 rounded-full pl-2 pr-3.5 text-sm font-medium text-muted hover:bg-white/10 hover:text-fg"
+            @click="show('more')"
+          >
+            <Icon name="chevronLeft" :size="18" class="shrink-0" />Lainnya
+          </button>
+          <QueuePanel v-show="activeTab === 'queue'" @search="goSearch" />
           <SearchPanel v-show="activeTab === 'search'" ref="search" />
           <SoundboardPanel v-if="soundboardAvailable" v-show="activeTab === 'sound'" />
           <AudioPanel v-show="activeTab === 'audio'" />
-          <ChatPanel
-            v-show="activeTab === 'chat'"
-            :active="activeTab === 'chat'"
-          />
-          <MembersPanel v-show="activeTab === 'people'" @rename="rename" @audit="auditOpen = true" @news="newsOpen = true" />
+          <ChatPanel v-show="activeTab === 'chat'" :active="activeTab === 'chat' && !theaterOn" />
+          <MembersPanel v-show="activeTab === 'people'" @rename="rename" @audit="auditOpen = true" />
+          <SettingsPanel v-show="activeTab === 'settings'" @rename="rename" @news="newsOpen = true" />
+          <MorePanel v-if="!isLg" v-show="activeTab === 'more'" @open="show" />
         </div>
       </section>
-    </div>
+    </Transition>
+
+    <!-- the one player: the right column or the theater on desktop, a sheet on phones.
+         It keeps this place in the DOM in every mode, so the video never reloads. -->
+    <PlayerStage
+      :sheet="!isLg"
+      :open="sheetOpen"
+      :theater="theaterOn"
+      :class="isLg ? ['lg:row-start-2', theaterOn ? 'lg:col-[2/-1]' : 'lg:col-start-3'] : ''"
+      @close="closeSheet"
+      @queue="openQueue"
+      @theater="(on) => (theater = on)"
+    />
+
+    <PlayerBar
+      v-if="isLg"
+      class="lg:col-span-full lg:row-start-3 lg:mt-3 xl:mt-4"
+      :theater="theaterOn"
+      @theater="(on) => (theater = on)"
+    />
   </div>
 
   <!-- mobile dock: mini-player above the floating tab capsule -->
@@ -288,7 +345,7 @@ function rename() {
       style="background: linear-gradient(to bottom, rgb(11 10 16 / 0), rgb(11 10 16 / 0.92) 28%, #0b0a10 55%)"
     />
     <MiniPlayer ref="mini" class="pointer-events-auto" @open="sheetOpen = true" />
-    <TabBar class="pointer-events-auto" variant="dock" :tabs="tabs" :model-value="activeTab" @update:model-value="setTab" />
+    <TabBar class="pointer-events-auto" variant="dock" :tabs="dockTabs" :model-value="dockTab" @update:model-value="setTab" />
   </div>
 
   <VoteBanner />
@@ -297,7 +354,7 @@ function rename() {
 
   <!-- toasts (below the vote banner on mobile while one is running) -->
   <div
-    class="pointer-events-none fixed inset-x-0 z-50 flex flex-col items-center gap-2 px-4 lg:bottom-6 lg:top-auto"
+    class="pointer-events-none fixed inset-x-0 z-50 flex flex-col items-center gap-2 px-4 lg:bottom-[7.5rem] lg:top-auto"
     :class="room.state?.vote ? 'top-[calc(env(safe-area-inset-top)+13rem)]' : 'top-[calc(env(safe-area-inset-top)+4.5rem)]'"
     aria-live="polite"
   >

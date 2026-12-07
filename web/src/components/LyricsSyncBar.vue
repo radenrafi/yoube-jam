@@ -5,7 +5,8 @@
 import { fmtOffset, OFFSET_STEP } from '../composables/lyrics'
 import Icon from './Icon.vue'
 
-defineProps<{ value: number }>()
+// flat: the pane sits inside glass (desktop column), so the bar is a solid fill, never a second glass
+defineProps<{ value: number; flat?: boolean }>()
 const emit = defineEmits<{ step: [dir: 1 | -1]; reset: []; close: [] }>()
 
 const step = String(OFFSET_STEP).replace('.', ',')
@@ -13,7 +14,8 @@ const step = String(OFFSET_STEP).replace('.', ',')
 
 <template>
   <div
-    class="glass-clear absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 rounded-full p-1"
+    class="absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 rounded-full p-1"
+    :class="flat ? 'bg-[#2a2733] shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_0.5px_rgb(255_255_255/0.12),0_10px_24px_-10px_rgb(0_0_0/0.6)]' : 'glass-clear'"
     role="group"
     aria-label="Sinkron lirik"
   >

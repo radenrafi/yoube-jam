@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// A small grove of Christmas trees standing in snow at the foot of the queue
-// column. Its fairy lights join the light strings (festive.ts), so they follow
+// A small grove of Christmas trees standing in snow at the foot of the desktop
+// "Sedang diputar" column (PlayerStage). Its fairy lights join the light strings (festive.ts), so they follow
 // the same audio bands. A looping wind bends the trees, swings the baubles and
 // carries a few flakes past. Pure decoration: no filters, no pointer events.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
@@ -212,7 +212,7 @@ const flecks = [
 </template>
 
 <style scoped>
-/* leave the queue its room on short screens */
+/* leave the column its room on short screens */
 @media (max-height: 660px) {
   .grove {
     display: none;

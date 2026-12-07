@@ -1,9 +1,12 @@
 <script setup lang="ts">
 // Host volume (wpctl): mute + slider. Local value while dragging.
+// compact: the desktop bar at narrow widths, a short slider without the percent.
 import { computed, ref } from 'vue'
 import { useRoom } from '../stores/room'
 import { throttle } from '../util'
 import Icon from './Icon.vue'
+
+defineProps<{ compact?: boolean }>()
 
 const room = useRoom()
 const vol = computed(() => room.state?.volume)
@@ -38,11 +41,14 @@ function onInput(e: Event) {
       max="100"
       :value="shown"
       :disabled="!canVol"
-      class="slider min-w-0 flex-1"
+      class="slider min-w-0"
+      :class="compact ? 'w-24' : 'flex-1'"
       :style="{ '--pct': shown + '%' }"
       aria-label="Volume host"
+      :aria-valuetext="`${shown}%`"
+      :title="compact ? `Volume host ${shown}%` : undefined"
       @input="onInput"
     />
-    <span class="w-11 text-right text-[13px] tabular-nums text-muted">{{ shown }}%</span>
+    <span v-if="!compact" class="w-11 text-right text-[13px] tabular-nums text-muted">{{ shown }}%</span>
   </div>
 </template>

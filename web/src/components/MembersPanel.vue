@@ -2,16 +2,13 @@
 import QRCode from 'qrcode'
 import { computed, onMounted, ref, watch } from 'vue'
 import type { LockKey, Member } from '../api/protocol'
-import { releases } from '../changelog'
 import { previewSound, scareURL } from '../composables/jumpscare'
-import { releaseDate, unseenCount } from '../composables/news'
 import { useRoom } from '../stores/room'
 import Icon from './Icon.vue'
 import Toggle from './Toggle.vue'
 
 const room = useRoom()
-const latestRelease = releases[0]
-const emit = defineEmits<{ rename: []; audit: []; news: [] }>()
+const emit = defineEmits<{ rename: []; audit: [] }>()
 
 const urls = ref<string[]>([])
 const hostToken = ref('')
@@ -121,7 +118,9 @@ function kick(id: string, name: string) {
 </script>
 
 <template>
-  <div class="divide-y divide-line">
+  <!-- wide screens: joining and who is here on the left, the host's tools on the right -->
+  <div :class="room.isHost ? 'xl:grid xl:grid-cols-2 xl:items-start xl:gap-x-10' : 'lg:mx-auto lg:max-w-2xl'">
+    <div class="divide-y divide-line">
     <section class="space-y-3 pb-5">
       <h2 class="px-1 text-[17px] font-semibold">Ikut gabung</h2>
       <div class="flex items-center gap-4">
@@ -153,7 +152,7 @@ function kick(id: string, name: string) {
       </div>
     </section>
 
-    <section class="space-y-2 py-5">
+    <section class="space-y-2 py-5 xl:pb-0">
       <h2 class="px-1 text-[17px] font-semibold">
         Yang ada di sini <span class="font-normal text-muted">{{ room.state?.members.length ?? 0 }}</span>
       </h2>
@@ -216,9 +215,11 @@ function kick(id: string, name: string) {
         </li>
       </ul>
     </section>
+    </div>
 
-    <section v-if="room.isHost" class="space-y-3 py-5">
-      <div class="flex items-center gap-2 px-1">
+    <div v-if="room.isHost" class="divide-y divide-line border-t border-line xl:border-t-0">
+    <section class="space-y-3 py-5 xl:pt-0">
+      <div class="flex items-center gap-2 px-1 xl:-mt-2.5">
         <h2 class="min-w-0 flex-1 text-[17px] font-semibold">Jumpscare</h2>
         <button
           class="press flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-fg"
@@ -295,7 +296,7 @@ function kick(id: string, name: string) {
       </template>
     </section>
 
-    <section v-if="room.isHost" class="space-y-2 pt-5">
+    <section class="space-y-2 py-5">
       <h2 class="flex items-center gap-2 px-1 text-[17px] font-semibold">
         <Icon name="crown" :size="16" class="text-muted" /> Kontrol host
       </h2>
@@ -366,9 +367,8 @@ function kick(id: string, name: string) {
       </div>
     </section>
 
-    <section class="space-y-2 pt-5">
+    <section class="pt-5">
       <button
-        v-if="room.isHost"
         class="press fill-glass flex min-h-14 w-full items-center gap-3 rounded-[18px] px-4 py-2 text-left hover:bg-white/10"
         @click="emit('audit')"
       >
@@ -379,24 +379,7 @@ function kick(id: string, name: string) {
         </span>
         <span class="shrink-0 text-[13px] tabular-nums text-muted">{{ room.audit.length }}</span>
       </button>
-      <!-- release notes, for everyone; the badge counts what this device has not seen -->
-      <button
-        v-if="latestRelease"
-        class="press fill-glass flex min-h-14 w-full items-center gap-3 rounded-[18px] px-4 py-2 text-left hover:bg-white/10"
-        @click="emit('news')"
-      >
-        <Icon name="gift" :size="18" class="shrink-0 text-muted" />
-        <span class="min-w-0 flex-1">
-          <span class="block text-[15px] font-medium">Yang baru</span>
-          <span class="block text-[13px] text-muted">Diperbarui {{ releaseDate(latestRelease.date) }}</span>
-        </span>
-        <span
-          v-if="unseenCount"
-          class="min-w-5 shrink-0 rounded-full bg-white px-1.5 text-center text-[11px] font-semibold leading-5 text-[#16141c] tabular-nums"
-        >
-          {{ unseenCount }}<span class="sr-only"> hal baru</span>
-        </span>
-      </button>
     </section>
+    </div>
   </div>
 </template>

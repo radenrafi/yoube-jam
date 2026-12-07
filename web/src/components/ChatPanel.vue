@@ -82,7 +82,7 @@ watch(
 </script>
 
 <template>
-  <div class="flex min-h-[calc(100dvh-16rem)] flex-col gap-3 lg:h-full lg:min-h-0">
+  <div class="flex min-h-[calc(100dvh-16rem)] flex-col gap-3 lg:mx-auto lg:h-full lg:min-h-0 lg:max-w-[40rem]">
     <div v-if="room.isHost && room.chat.length" class="flex justify-end">
       <button
         type="button"

@@ -16,6 +16,16 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 7,
+    date: '2026-12-07',
+    items: [
+      'Tampilan baru di laptop: menu pindah ke rel di kiri, tombol putar dan garis waktu ke bar di bawah, dan video beserta lagu berikutnya ke kolom kanan.',
+      'Di laptop, video bisa dibesarkan lewat tombol di pojok kolom "Sedang diputar". Tekan Esc untuk mengecilkannya lagi.',
+      'Di HP, Audio dan Orang sekarang ada di tab Lainnya.',
+      'Halaman Setelan baru untuk hal yang hanya berlaku di perangkatmu: nama, lirik, latar bergerak, dan Animasi Natal. Daftar "Yang baru" juga pindah ke sana.',
+    ],
+  },
+  {
     id: 6,
     date: '2026-12-07',
     items: [

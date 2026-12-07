@@ -10,6 +10,8 @@ const props = defineProps<{
   /** position chosen by the user while seeking; null = follow the host clock */
   seeking: number | null
   disabled: boolean
+  /** a lower bar (desktop player bar) */
+  compact?: boolean
 }>()
 const emit = defineEmits<{ input: [pos: number]; change: [pos: number] }>()
 
@@ -186,7 +188,7 @@ const num = (e: Event) => Number((e.target as HTMLInputElement).value)
 </script>
 
 <template>
-  <div ref="box" class="relative h-14 w-full" :class="disabled ? 'opacity-60' : ''">
+  <div ref="box" class="relative w-full" :class="[compact ? 'h-10' : 'h-14', disabled ? 'opacity-60' : '']">
     <canvas ref="canvas" class="absolute inset-0 h-full w-full" aria-hidden="true" />
     <input
       type="range"

@@ -141,13 +141,29 @@ components:
     height: "64px"
   tab-dock-active-icon:
     textColor: "{colors.rose}"
-  tab-segmented:
-    backgroundColor: "rgb(255 255 255 / 0.07)"
+  tab-rail:
     textColor: "{colors.muted}"
-    typography: "{typography.secondary}"
+    typography: "{typography.tab-label}"
+    rounded: "{rounded.row}"
+    width: "68px"
+    height: "56px"
+  tab-rail-active-icon:
+    textColor: "{colors.rose}"
+  nav-rail:
+    textColor: "{colors.fg}"
+    rounded: "{rounded.panel}"
+    padding: "16px 8px 12px"
+    width: "84px"
+  player-bar:
+    textColor: "{colors.fg}"
+    rounded: "{rounded.card}"
+    padding: "0 16px"
+    height: "88px"
+  button-play-bar:
+    backgroundColor: "{colors.rose-fill}"
+    textColor: "{colors.on-rose}"
     rounded: "{rounded.pill}"
-    padding: "4px"
-    height: "44px"
+    size: "56px"
   toggle-off:
     backgroundColor: "rgb(255 255 255 / 0.16)"
     rounded: "{rounded.pill}"
@@ -190,8 +206,8 @@ Rejected by the user and the direction: grey cards plus one accent (the category
 Achromatic white-on-glass over a song-tinted room, with one rose used sparingly as signal.
 
 ### Primary
-- **Signal Rose** (`rose`): the foreground rose. Mini-player progress hairline, EQ band fill, active dock-tab icon, the "added" check in search results, the muted-speaker icon, and the input caret. Never used as a large fill.
-- **Deep Rose Fill** (`rose-fill`): the filled rose that carries white text at 4.7:1. The 64px play/pause button (with a rose glow below it), primary pill buttons ("Masuk", "Cari lagu", "Tambah"), the selected EQ preset chip, toggle-on, error toasts, and the app-mark tile in the header.
+- **Signal Rose** (`rose`): the foreground rose. Mini-player progress hairline, EQ band fill, the active tab icon in the dock and the rail, the "added" check in search results, the muted-speaker icon, and the input caret. Never used as a large fill.
+- **Deep Rose Fill** (`rose-fill`): the filled rose that carries white text at 4.7:1. The 64px play/pause button (with a rose glow below it), primary pill buttons ("Masuk", "Cari lagu", "Tambah"), the selected EQ preset chip, toggle-on, error toasts, and the app-mark tile in the phone header and the desktop rail.
 - **Brand Rose** (`brand-rose`): the logo colour from PRODUCT.md. The favicon tile and the text-selection highlight (at 45% alpha). It is an identity colour, not a UI token; UI surfaces use the two tones above.
 
 ### Neutral
@@ -206,11 +222,11 @@ Achromatic white-on-glass over a song-tinted room, with one rose used sparingly 
 - **Idle Indigo** (`idle-indigo`): one of three radial glows in the idle backdrop (at 32%), set against two rose glows. It never appears on a control.
 
 ### Status
-- **Live** (`status-live`): the connected dot beside the wordmark, with a 3px soft halo.
+- **Live** (`status-live`): the connected dot beside the wordmark on phones (3px soft halo) and on the corner of the app mark in the rail.
 - **Warn** (`status-warn`): the pulsing reconnecting dot and the amber "Terputus dari host" banner (15% fill, amber-300 text, amber hairline).
 
 ### Named Rules
-**The Rose Means Motion or Choice Rule.** Rose appears only on play, playback progress, the selected item (preset, active dock icon, just-added check) and toggle-on. Everything else is white, muted or faint on glass. If a new element is not playing, progressing, chosen or switched on, it is not rose.
+**The Rose Means Motion or Choice Rule.** Rose appears only on play, playback progress, the selected item (preset, active tab icon, just-added check) and toggle-on. Everything else is white, muted or faint on glass. If a new element is not playing, progressing, chosen or switched on, it is not rose.
 
 **The Two-Tone Rose Rule.** Rose that carries white text is always `rose-fill`; rose used as a foreground mark on dark glass is always `rose`. Never put white text on `rose`, never draw thin marks in `rose-fill`.
 
@@ -225,14 +241,14 @@ Achromatic white-on-glass over a song-tinted room, with one rose used sparingly 
 **Character:** One family, Apple's own, so the glass reads as native rather than themed. Hierarchy comes from size, weight 600 and negative tracking at title sizes, not from a second face.
 
 ### Hierarchy
-- **Title** (600, 26px desktop / 22px mobile, 1.25, -0.02em): the now-playing song title, balanced, wrapping in full (never clamped). The largest text in the app.
+- **Title** (600, 22px in the phone sheet / 26px in the desktop theater, 1.25, -0.02em): the now-playing song title, balanced, wrapping in full (never clamped). The largest text in the app. In the 300 to 360px desktop column it steps down to Headline size so a long title still wraps in full.
 - **Headline** (600, 20px, -0.015em): panel headings ("Berikutnya") and dialog titles.
-- **Section** (600, 17px): sub-section headings inside panels (Volume host, Crossfade, Equalizer, Ikut gabung) and the wordmark.
+- **Section** (600, 17px): sub-section headings inside panels (Volume host, Crossfade, Equalizer, Ikut gabung, Nama, Tampilan), the "Sedang diputar" column title and the wordmark.
 - **Body** (500, 15px, 1.375): row titles, up-next card title, artist line under the title (400, muted).
 - **Field** (400, 16px): every text input, sized so iOS never zooms on focus.
 - **Secondary** (400 to 500, 13px): row meta (duration, who added it), segmented-tab labels, quiet buttons, hints.
 - **Meta** (500, 12px, tabular): time codes, lock badges, host label.
-- **Tab label** (500, 11px): dock tab labels under 22px icons.
+- **Tab label** (500, 11px): dock and rail tab labels under 22px icons.
 - **Micro** (500 to 600, 10px, tabular): EQ gain and frequency labels, badge counts, duration overlay on thumbnails.
 
 ### Named Rules
@@ -242,25 +258,27 @@ Achromatic white-on-glass over a song-tinted room, with one rose used sparingly 
 
 ## Layout
 
-Three layouts, switched at 1024px and 1280px, around one player that is never unmounted (the synced YouTube IFrame must survive every layout change).
+Two layouts, switched at 1024px, around one player that is never unmounted and never moves in the DOM (the synced YouTube IFrame must survive every layout change; only its classes change).
 
-- **Mobile (below 1024px):** the active tab's content fills the page under a sticky glass header (bottom corners 22px, safe-area top padding). At the bottom, a fixed dock holds a 64px glass mini-player stacked 8px above a 64px floating capsule tab bar (Antrian, Cari, Audio, Orang), 12px side gutters, safe-area bottom padding. A scroll-edge gradient from transparent to night sits behind the dock so text never collides with it. Tab content reserves `10.5rem + safe-area` bottom padding. Tapping the mini-player raises the player as a full-screen sheet (28px top corners) that slides off-screen when closed but stays mounted and inert.
-- **1024 to 1279px:** two columns, the stage (`minmax(0,1fr)`) and a 380px glass side panel holding a 4-tab segmented control. 12px outer padding and gap; full viewport height.
-- **1280px and above:** three full-height columns, 320px queue panel, `minmax(0,1fr)` stage, 380px side panel with three tabs (Cari, Audio, Orang). 16px outer padding and gap.
+- **Phones and tablets (below 1024px):** the active tab's content fills the page under a sticky glass header (bottom corners 22px, safe-area top padding). At the bottom, a fixed dock holds a 64px glass mini-player stacked 8px above a 64px floating capsule tab bar, 12px side gutters, safe-area bottom padding. A scroll-edge gradient from transparent to night sits behind the dock so text never collides with it. Tab content reserves `10.5rem + safe-area` bottom padding. Tapping the mini-player raises the player as a full-screen sheet (28px top corners) that slides off-screen when closed but stays mounted and inert.
+- **Desktop (1024px and above):** a full-viewport grid. An 84px navigation rail on the left (88px from 1280px), the active page in a glass panel in the middle (`minmax(0,1fr)`), the "Sedang diputar" column on the right (300px, 360px from 1280px), and an 88px player bar across the bottom. 12px outer padding and gaps, 16px from 1280px. The disconnect and update banners take a row of their own above the page and the column, so they show in every mode.
+- **Theater (desktop, per device):** the "Sedang diputar" column spans the page's place and the page is hidden. The video sizes itself so it and the song's info fit the viewport, width `min(100%, (100dvh - 22rem) * 16/9)`; the lyrics, when on, become a 300px column beside it. It is entered and left from the expand button in the column's title row or in the bar, and left by Esc, by picking a destination in the rail, or by tapping a channel name. Remembered in `yj:theater`.
 
-The stage caps at 960px and sizes the video so video plus controls fit the viewport: width `min(100%, (100dvh - 24rem) * 16/9)`. Inside panels the rhythm is 16px padding, 20px between sections (separated by hairlines), 2px between rows, 6px inside a row, 12px between a thumbnail and its text. Stage blocks are 24 to 28px apart.
+Pages keep a readable measure on wide screens: the queue caps at 48rem and chat at 40rem (both centred), Setelan at 42rem. From 1280px, search rows, crossfade beside DJ EQ, and the host's tools beside the member list sit in two columns; below that they are one column. Inside panels the rhythm is 16px padding on phones and 20px on desktop, 20px between sections (separated by hairlines), 2px between rows, 6px inside a row, 12px between a thumbnail and its text.
+
+The "Sedang diputar" column fits its content to the viewport height in this order: the lyrics first (when on), then the coming songs (up to five, three with lyrics, down to the heading alone on a short screen), then the Christmas grove. If a long title breaks the estimate, the column scrolls.
 
 ## Elevation & Depth
 
 Depth is material, not shadow. Surfaces are translucent white-alpha gradients over the blurred backdrop, separated by blur strength, opacity, a specular inset highlight on the top edge and a 0.5px inset hairline. A soft, negatively spread drop shadow sits under floating surfaces only.
 
 ### Shadow Vocabulary
-- **Glass** (`inset 0 1px 0 rgb(255 255 255/0.2), inset 0 0 0 0.5px rgb(255 255 255/0.14), 0 16px 40px -16px rgb(0 0 0/0.55)`, blur 28px, saturate 180%): columns, side panel, mobile header.
-- **Dock glass** (same edges, 0.6 drop; blur 36px, saturate 190%; denser tinted fill 74 to 82%): mini-player and tab capsule, which float over scrolling text.
+- **Glass** (`inset 0 1px 0 rgb(255 255 255/0.2), inset 0 0 0 0.5px rgb(255 255 255/0.14), 0 16px 40px -16px rgb(0 0 0/0.55)`, blur 28px, saturate 180%): the rail, the page panel, the "Sedang diputar" column, the phone header.
+- **Dock glass** (same edges, 0.6 drop; blur 36px, saturate 190%; denser tinted fill 74 to 82%): mini-player and tab capsule, which float over scrolling text, and the desktop player bar.
 - **Thick glass** (`inset 0 1px 0 rgb(255 255 255/0.16)`, 0.12 hairline, `0 24px 64px -20px rgb(0 0 0/0.7)`; blur 48px, saturate 200%): dialogs and info toasts.
 - **Clear glass** (top highlight 0.22, hairline 0.16, no drop; blur 16px; 38% dark fill): small labels over video.
 - **In-glass fill** (7% white with a 0.5px 0.1 hairline, no backdrop): fields, chips, quiet buttons, notices, avatars inside a glass surface.
-- **Rose glow** (`0 10px 30px -8px rgb(225 29 72/0.7)`): under the play button only (and a smaller version under the header app-mark).
+- **Rose glow** (`0 10px 30px -8px rgb(225 29 72/0.7)`): under the play button only, in the sheet and in the bar (and a smaller version under the app mark).
 - **Lift** (`0 18px 40px -12px rgb(0 0 0/0.6)` on a 92% night-violet fill): a queue row while dragged.
 
 ### Named Rules
@@ -272,7 +290,7 @@ Depth is material, not shadow. Surfaces are translucent white-alpha gradients ov
 
 ## Shapes
 
-Continuous, soft and nested. Every control is a full pill; everything that holds content is a large rounded rectangle whose radius shrinks with the container: panels, sheet and dialogs 28px; mini-player, mobile header, mobile video, link and up-next cards 22px; list rows, notices and the QR tile 18px; in-dialog field 16px; icon tiles 12px; thumbnails 10px. The video frame is 22px on mobile and 28px on desktop. There are no visible borders; edges are drawn by inset hairlines.
+Continuous, soft and nested. Every control is a full pill; everything that holds content is a large rounded rectangle whose radius shrinks with the container: panels, the rail, sheet and dialogs 28px; mini-player, player bar, mobile header, mobile video, link and up-next cards 22px; list rows, rail tabs, the docked lyrics, notices and the QR tile 18px; in-dialog field 16px; icon tiles 12px; thumbnails 10px. The video frame is 22px on phones and 18px on desktop, where it sits 12px inside the 28px column. There are no visible borders; edges are drawn by inset hairlines.
 
 ## Components
 
@@ -280,7 +298,7 @@ Continuous, soft and nested. Every control is a full pill; everything that holds
 Tactile, soft, never flat-grey.
 - **Shape:** full pill (9999px) for every button.
 - **Primary:** `rose-fill` with white 15px semibold text, 44px tall, 24px side padding, a 1px white inset highlight (30%) on top. Disabled at 40% opacity.
-- **Play:** a 64px rose-fill circle with a 30px glyph and a rose glow beneath; scales to 105% on hover. Prev and next are 56px transparent circles with 28px glyphs.
+- **Play:** a 64px rose-fill circle with a 30px glyph and a rose glow beneath; scales to 105% on hover. Prev and next are 56px transparent circles with 28px glyphs. In the desktop bar the same button is 56px with a 26px glyph, between 44px prev and next.
 - **Icon:** 44px transparent circle, muted icon; on hover a 10% white disc appears and the icon brightens to `fg`.
 - **Quiet:** in-glass fill pill, 32 to 36px tall, muted 13px text brightening on hover ("Kosongkan").
 - **Press:** every button eases with the drop curve and dips to 93% scale on press in 80ms.
@@ -303,14 +321,19 @@ Tactile, soft, never flat-grey.
 - **Toggle:** iOS switch, 51 by 31px, 16% white off, `rose-fill` on, 27px white knob sliding on the drop curve.
 
 ### Navigation
-- **Dock (mobile):** a 64px floating dock-glass capsule with four icon-over-label tabs (22px icon, 11px label). The selected tab sits under a sliding "glass drop" (14% white pill with edge light), its icon turns `rose`, its label `fg`. Queue and unread chat counts show as a white badge with ink text.
-- **Segmented (desktop side panel):** a 44px in-glass fill capsule with icon-plus-label tabs (16px icon, 13px label), the same sliding drop and a muted count pill. Arrow keys move between tabs. With more than five tabs it grows to 56px and stacks icon over 11px label, with corner badges.
+One tab list, drawn two ways (`TabBar.vue`); both carry the sliding glass drop, a `rose` icon and `fg` label on the selected tab, and white corner badges with ink text.
+- **Dock (phones):** a 64px floating dock-glass capsule with five icon-over-label tabs (22px icon, 11px label): Antrian, Cari, Suara, Chat, Lainnya (four when the host has no soundboard). Antrian shows the queue count, Chat the unread count, Lainnya the unseen release notes. Left and right arrows move between tabs.
+- **Rail (desktop, `NavRail.vue`):** an 84 to 88px glass column, 28px radius. From the top: the 40px app-mark tile (Santa hat in the Christmas theme) with the connection dot on its corner; the tabs as 56px rows at 18px radius (Antrian, Cari, Suara, Audio, Chat, Orang, then a hairline and Setelan); at the foot, a crown with "host" for the host and a 44px avatar button that opens the name dialog. Up and down arrows move between tabs. The rail scrolls without a scrollbar when the viewport is too short.
+- **Lainnya (phones, `MorePanel.vue`):** the destinations without a dock tab, as one in-glass 22px group of three 72px rows split by hairlines: a 44px icon tile, the name in 17px semibold, a 13px muted line of what is inside, a chevron. Audio, Orang (with the head count), Setelan (with the unseen badge). Their pages show a 44px back pill "Lainnya" at the top, and the dock keeps Lainnya lit.
 
 ### Glass Drop Tab Indicator (signature)
-The selected-tab indicator is a single glass pill that slides between tabs over 500ms on the drop curve, overshooting slightly as it lands. It is the system's one moving signature and appears in both tab bars.
+The selected-tab indicator is a single glass shape that slides between tabs over 500ms on the drop curve, overshooting slightly as it lands: a pill sliding sideways in the dock, an 18px rounded rectangle sliding up and down in the rail. It is the system's one moving signature.
 
 ### Mini-player (signature)
-A 64px dock-glass bar (22px radius) with a 44px thumbnail tile, title and channel, 44px play and next buttons, and a 2px rose progress hairline inset 16px along the bottom edge. The whole left side opens the player sheet.
+A 64px dock-glass bar (22px radius) with a 44px thumbnail tile, title and channel, 44px play and next buttons, and a 2px rose progress hairline inset 16px along the bottom edge. The whole left side opens the player sheet. Phones only.
+
+### Player Bar
+`PlayerBar.vue`, desktop only: an 88px dock-glass bar (22px radius) across the foot of the window. Left to right: a 56px thumbnail tile with the title (marquee) over the channel link, with a small in-glass lock or vote badge before the channel when playback is restricted; prev, a 56px play button, next; the waveform seek bar at 40px tall over a 12px tabular row of elapsed time, BPM and time left; then host volume, "Dengar di sini", the lyrics toggle and the theater toggle. Lyrics and theater are 44px icon buttons that turn white with ink when on, like "Mendengar di sini". Below 1280px the volume loses its percent label and "Dengar di sini" becomes an icon button, so nothing is cut off at 1024px. Host volume lives only here on desktop; the Audio page shows it on phones.
 
 ### Marquee Title
 Where a title must stay on one line (mini-player, up-next card), an overflowing title glides to its end and back at 40px/s with a 1.8s rest at each end and a fading trailing edge (`MarqueeText.vue`). Under reduced motion it rests truncated with the full title in a tooltip.
@@ -319,16 +342,16 @@ Where a title must stay on one line (mini-player, up-next card), an overflowing 
 DJ EQ knobs (`DjKnob.vue`, Low/Mid/High in a 3-column row in the Audio panel): a 72px control with a 270° arc track (14% white, 3.5px round caps) and a 0 dB tick at 12 o'clock. Cuts sweep left, boosts right, each half scaled to its own range like a mixer; the value arc is `rose` from 0 dB to the value. The cap is an in-glass gradient disc with the edge light and a small drop shadow, a white pointer that rotates on the drop curve (instant while dragging), growing to 104% while dragged. Value above in 12px tabular (`−9 dB`, real minus), band name below in 13px muted. Drag up or right to raise, wheel, arrows (Shift x4), double tap back to 0. Under each knob a 44px Kill pill: in-glass fill off, `rose-fill` on (switched on); a killed band dims its arc to 30% and its pointer to 35%, and its value reads "Kill" in `rose`.
 
 ### Chat
-`ChatPanel.vue`: 18px message bubbles, others left on the in-glass fill, your own right on 16% white (never rose). Name, host crown and time in 12px head each run of messages. The composer is a pill with a 16px field and a 44px rose-fill send button; on phones it sticks above the dock on dock glass, on desktop it is in-glass fill. Host delete buttons are 44px icon buttons that appear on hover (always visible on touch). A new message elsewhere shows a thick-glass preview card for 3s in the toast area.
+`ChatPanel.vue`: 18px message bubbles, others left on the in-glass fill, your own right on 16% white (never rose). Name, host crown and time in 12px head each run of messages. The composer is a pill with a 16px field and a 44px rose-fill send button; on phones it sticks above the dock on dock glass, on desktop it is in-glass fill and the thread is centred at 40rem. Host delete buttons are 44px icon buttons that appear on hover (always visible on touch). A new message elsewhere shows a thick-glass preview card for 3s in the toast area.
 
 ### Update Notice
-`NewsNotice.vue`, in the toast area after a new release: a thick-glass 22px card with a muted 18px gift icon, "Ada pembaruan" in 14px medium over the count in 12px muted, a 44px in-glass pill "Lihat" and a 44px close icon button. It leaves on its own after 10s (paused while hovered or focused). "Lihat" opens the "Yang baru" dialog (`WhatsNewDialog.vue`, 28px, bottom-anchored on phones): each release is a 15px semibold date, with a white "Baru" badge in ink text when unseen, over 15px muted items with a small dot marker; releases are split by hairlines. The same dialog opens from the "Yang baru" row at the end of the Orang tab, which carries the unseen count as a white badge. Nothing here is rose: news is neither playing nor chosen.
+`NewsNotice.vue`, in the toast area after a new release: a thick-glass 22px card with a muted 18px gift icon, "Ada pembaruan" in 14px medium over the count in 12px muted, a 44px in-glass pill "Lihat" and a 44px close icon button. It leaves on its own after 10s (paused while hovered or focused). "Lihat" opens the "Yang baru" dialog (`WhatsNewDialog.vue`, 28px, bottom-anchored on phones): each release is a 15px semibold date, with a white "Baru" badge in ink text when unseen, over 15px muted items with a small dot marker; releases are split by hairlines. The same dialog opens from the "Yang baru" row at the end of Setelan, which carries the unseen count as a white badge; the Setelan rail tab and the Lainnya dock tab carry the same count. Nothing here is rose: news is neither playing nor chosen.
 
 ### Update Banner
 When the host restarted with a newer build while a page stayed open: an in-flow 18px in-glass notice where the disconnect banner sits (never amber, that means disconnected), "Versi baru tersedia." in 13px medium plus a muted reassurance, and a 44px 12% white pill "Muat ulang". It stays until the page is reloaded and covers nothing.
 
 ### Sound Tile
-Soundboard buttons (`SoundboardPanel.vue`): in-glass 18px tiles in a 2-column grid (3 columns only on tablet widths where the panel is full width), 72px minimum height, a 32px muted play disc and a 14px title that wraps in full. Pressing dips to 93% and, for 0.9s, turns the disc to a rose check with a 1.5px rose inset ring (the "chosen" meaning of rose). Locked by the host: disabled at 40% with a lock note above the grid.
+Soundboard buttons (`SoundboardPanel.vue`): in-glass 18px tiles in a 2-column grid on phones, 3 columns on tablets, and as many 160px-minimum columns as fit on desktop, 72px minimum height, a 32px muted play disc and a 14px title that wraps in full. Pressing dips to 93% and, for 0.9s, turns the disc to a rose check with a 1.5px rose inset ring (the "chosen" meaning of rose). Locked by the host: disabled at 40% with a lock note above the grid.
 
 ### Playlist Card
 Pasting a playlist link previews it in search: an in-glass 22px card with the first thumbnail, the playlist title (wrapping), song count and total time, a quiet "Putar berikutnya" and a primary "Tambah semua" pill that turns to a check "Ditambahkan" once sent. The songs list below it as ordinary search rows.
@@ -340,22 +363,28 @@ A channel found by search is a list row whose 48px round avatar sits centred in 
 A channel name that can be opened (`ChannelLink.vue`) is the one actionable word in a meta line: the line's own size and `muted` colour at weight 500, brightening to `fg` on hover, underlined on hover-capable devices. Never rose: a link is neither playing nor chosen. A pseudo-element grows its tap area to 44px, so the line keeps its height. A name with nothing to open stays plain 400 text.
 
 ### Player Sheet
-The stage in a full-screen sheet with its own contained ambient backdrop, a 40 by 6px grabber, and a close chevron. It slides in on the glass curve over 500ms and dismisses by dragging down (past 140px, or 40px with speed).
+Phones only. The stage in a full-screen sheet with its own contained ambient backdrop, a 40 by 6px grabber, and a close chevron. It slides in on the glass curve over 500ms and dismisses by dragging down (past 140px, or 40px with speed). It holds the video (lyrics lay over it as an overlay), the song's info, the seek bar, the transport, host volume, "Dengar di sini" and an up-next card.
+
+### Now-playing Column
+Desktop only (`PlayerStage.vue`): a 28px glass column. A 44px title row, "Sedang diputar" in 17px semibold with the 44px expand button; the video at 18px radius; the song's info (`NowPlayingInfo.vue`: full title, channel link, views, upload time, who added it, the lock or vote badge); the lyrics, docked; and at the foot the coming songs (`UpNextList.vue`). Docked lyrics are an in-glass 18px block that fills the free height, with "Ganti lirik" and "Sinkron" as quiet 44px text buttons in a row above the lines, 17px lines, and a solid dark sync bar (no second backdrop). The coming songs are a hairline-topped list: "Berikutnya" with the count and a quiet "Lihat semua", then reading-only rows (64 by 40px thumbnail, 14px marquee title, 12px duration and BPM) and a faint "dan N lagu lagi". In theater the same elements regroup: video large, info under it, lyrics as a 300px column, coming songs hidden. Switching eases the stage in from 35% opacity and 98.5% scale over 360ms on the glass curve; the page fades back in over 300ms.
+
+### Settings
+`SettingsPanel.vue`: what belongs to this device only, in the panel rhythm. "Nama": a 44px avatar, the name, and an in-glass "Ganti nama" pill. "Tampilan": toggle rows (15px label, 13px muted hint) for lyrics, the moving backdrop and Christmas motion, each shown only when the host offers it. Then the "Yang baru" row.
 
 ### List Row
-Queue, search, recent and member rows: 18px radius, 6px padding, 72 by 44px (queue) or 80 by 48px (search) thumbnail at 10px radius, 15px title that wraps in full (never clamped or truncated), 13px muted meta. View counts sit in the meta line as a 13px eye icon plus a compact id-ID number ("2,1 M"); the now-playing line spells it out ("2,1 M x ditonton"). Upload time follows the same way: short in rows ("3 thn lalu"), spelled out under the playing title ("3 tahun lalu"), always relative because the source is approximate. Meta lines wrap rather than squeeze an item to nothing; a queue row puts the video's own facts (channel, upload time) on the line above the queue's (duration, views, BPM, who added it). Under the playing title the facts are split by dots that hang in the gap, so a dot never starts a wrapped line, and "Ditambah …" takes a 13px line of its own. Hover and focus-within light a 6% white wash; on hover-capable devices row actions fade in over a gradient at the right edge, on touch they are always visible.
+Queue, search, recent and member rows: 18px radius, 6px padding, 72 by 44px (queue) or 80 by 48px (search) thumbnail at 10px radius, 15px title that wraps in full (never clamped or truncated), 13px muted meta. View counts sit in the meta line as a 13px eye icon plus a compact id-ID number ("2,1 M"); the now-playing line spells it out ("2,1 M x ditonton"). Upload time follows the same way: short in rows ("3 thn lalu"), spelled out under the playing title ("3 tahun lalu"), always relative because the source is approximate. Meta lines wrap rather than squeeze an item to nothing; a queue row puts the video's own facts (channel, upload time) on the line above the queue's (duration, views, BPM, who added it). Under the playing title the facts are split by dots that hang in the gap, so a dot never starts a wrapped line, and "Ditambah …" takes a 13px line of its own. From 1280px search rows (results, a channel's videos, a playlist's songs, "Baru diputar") sit in two columns, tops aligned. Hover and focus-within light a 6% white wash; on hover-capable devices row actions fade in over a gradient at the right edge, on touch they are always visible.
 
 ## Seasonal: Christmas ("Pesta Penuh")
 
-A room-wide theme the host switches on in "Kontrol host" (`State.christmas`, persisted). Each device can turn its motion off ("Animasi Natal" in Audio, `yoube.festive`). It sets `<html data-theme="christmas">`, and every rule above still holds except where named here.
+A room-wide theme the host switches on in "Kontrol host" (`State.christmas`, persisted). Each device can turn its motion off ("Animasi Natal" in Setelan, `yoube.festive`). It sets `<html data-theme="christmas">`, and every rule above still holds except where named here.
 
 - **Accent:** `rose` becomes Christmas red `#ff5a5f` and `rose-fill` becomes `#c8102e` (white text 5.9:1). They are used only where the rose was: play, progress, selection, toggle-on. The play button's glow turns gold (`--play-glow`).
 - **Idle room:** red, pine and gold glows (`--idle-1..3`), never violet. The scrim is unchanged.
 - **Decoration tokens:** `--xmas-red`, `--xmas-green`, `--xmas-gold`, `--xmas-white` and `--snow`. They are for decoration only (bulbs, the Santa hat, confetti) and never go on a control. Decoration has no filter and no backdrop-filter (No Glass on Glass still applies) and never takes pointer events.
-- **Santa's visit:** every 40s a small sleigh with two reindeer (190px wide, 140px on phones) flies in from the left and glides in low and slides to a stop on the snow among the trees in the grove (xl only) (nose up as it touches down, snow thrown up behind the runners), rests about 3.6s and leaves a gift. It then runs along the snow, lifts off slowly and climbs over to the top edge of the video, rests about 5s (waves, leaves a gift) and takes off. A spot that is off screen is skipped. It is the only decoration that crosses the screen; it never covers the video while parked.
-- **Grove:** five small trees (48 to 104px) with gifts on a snow drift, standing at the foot of the queue column (xl only; hidden under 660px viewport height). It takes its own 128px below the queue, never over it. A 7s looping wind bends the trees from the foot (the top travels furthest), crossing from left to right, while baubles swing and a few flakes drift past; motion off leaves them still. Its fairy lights follow the same bands as the light strings; one cool blue bulb colour is added for contrast against the green.
+- **Santa's visit:** every 40s a small sleigh with two reindeer (190px wide, 140px on phones) flies in from the left and glides in low and slides to a stop on the snow among the trees in the grove (when it is showing) (nose up as it touches down, snow thrown up behind the runners), rests about 3.6s and leaves a gift. It then runs along the snow, lifts off slowly and climbs over to the top edge of the video, rests about 5s (waves, leaves a gift) and takes off. A spot that is off screen is skipped. It is the only decoration that crosses the screen; it never covers the video while parked.
+- **Grove:** five small trees (48 to 104px) with gifts on a snow drift, standing at the foot of the "Sedang diputar" column (from 1280px, not in theater, and only where one coming song still fits above it; hidden under 660px viewport height). It takes its own 128px below the column's content, never over it. A 7s looping wind bends the trees from the foot (the top travels furthest), crossing from left to right, while baubles swing and a few flakes drift past; motion off leaves them still. Its fairy lights follow the same bands as the light strings; one cool blue bulb colour is added for contrast against the green.
 - **Snow** falls on its own canvas above the scrim, inside the backdrop, so the glass blurs it. It gusts and swirls on the kick while music plays. It is the theme's focal motion.
-- **Light strings** sit along the top of the glass panels, under a snow drift on the rim. While idle, the bulbs run a CSS opacity chase. With the host's audio levels, each colour group follows one band (`festive.ts` writes `--b0..3`).
+- **Light strings** sit along the top of the page panel, the "Sedang diputar" column and under the phone header, below a snow drift on the rim. The rail, the player bar and the mini-player get the snow drift alone. While idle, the bulbs run a CSS opacity chase. With the host's audio levels, each colour group follows one band (`festive.ts` writes `--b0..3`).
 - **Confetti** bursts only for meaningful events: a new song starts (two cannons from the bottom corners), you add a song (from your tap), or someone else adds one (a small shower). At most 140 pieces.
 - **Reduced motion or opt-out:** a still flurry, lit static bulbs, no bursts. The colours stay.
 

@@ -511,11 +511,11 @@ function avatarFailed(url: string) {
 
     <div
       v-if="loading"
-      class="space-y-1"
+      class="space-y-1 xl:grid xl:grid-cols-2 xl:gap-x-3 xl:gap-y-1 xl:space-y-0"
       aria-busy="true"
       :aria-label="channel ? 'Memuat video channel' : isPlaylist ? 'Memuat playlist' : 'Mencari'"
     >
-      <p v-if="isPlaylist" class="flex items-center gap-1.5 px-1 text-[13px] text-muted">
+      <p v-if="isPlaylist" class="flex items-center gap-1.5 px-1 text-[13px] text-muted xl:col-span-2">
         <Icon name="list" :size="14" /> Memuat playlist…
       </p>
       <div v-for="i in 5" :key="i" class="flex animate-pulse gap-3 p-1.5">
@@ -546,7 +546,7 @@ function avatarFailed(url: string) {
     <div v-else-if="idle" class="space-y-2 pt-1">
       <template v-if="recent.length">
         <h2 class="px-1 text-[15px] font-semibold">Baru diputar</h2>
-        <ul class="space-y-0.5">
+        <ul class="space-y-0.5 xl:grid xl:grid-cols-2 xl:gap-x-3 xl:gap-y-0.5 xl:space-y-0">
           <li
             v-for="it in recent"
             :key="it.videoId"
@@ -623,7 +623,7 @@ function avatarFailed(url: string) {
       </div>
     </section>
 
-    <ul class="space-y-0.5">
+    <ul class="space-y-0.5 xl:grid xl:grid-cols-2 xl:gap-x-3 xl:gap-y-0.5 xl:space-y-0">
       <li
         v-for="row in rows"
         :key="'list' in row ? 'pl:' + row.list.id : 'chan' in row ? 'ch:' + row.chan.id : row.song.videoId"
@@ -727,7 +727,7 @@ function avatarFailed(url: string) {
     </ul>
 
     <template v-if="!playlist && results.length">
-      <div v-if="loadingMore" class="space-y-1" aria-busy="true" aria-label="Memuat hasil lain">
+      <div v-if="loadingMore" class="space-y-1 xl:grid xl:grid-cols-2 xl:gap-x-3 xl:gap-y-1 xl:space-y-0" aria-busy="true" aria-label="Memuat hasil lain">
         <div v-for="i in 2" :key="i" class="flex animate-pulse gap-3 p-1.5">
           <div class="h-12 w-20 rounded-[10px] bg-white/[0.08]" />
           <div class="flex-1 space-y-2 py-1.5">

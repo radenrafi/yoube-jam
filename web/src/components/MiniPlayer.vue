@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useTransport } from '../composables/transport'
 import { useRoom } from '../stores/room'
 import FestiveTrim from './FestiveTrim.vue'
 import Icon from './Icon.vue'
@@ -7,20 +8,11 @@ import MarqueeText from './MarqueeText.vue'
 
 const room = useRoom()
 const emit = defineEmits<{ open: [] }>()
-const cur = computed(() => room.state?.current ?? null)
-const status = computed(() => room.state?.status ?? 'idle')
-const canPlay = computed(() => room.can('playback'))
-const pct = computed(() => {
-  const d = cur.value?.duration ?? 0
-  return d > 0 ? Math.min(100, (room.position / d) * 100) : 0
-})
+const { cur, status, duration, canPlay, canStart, toggle, next } = useTransport()
+const pct = computed(() => (duration.value > 0 ? Math.min(100, (room.position / duration.value) * 100) : 0))
 
 const openBtn = ref<HTMLButtonElement>()
 defineExpose({ focus: () => openBtn.value?.focus() })
-
-function toggle() {
-  room.send(status.value === 'playing' ? 'pause' : 'play')
-}
 </script>
 
 <template>
@@ -45,7 +37,7 @@ function toggle() {
     </button>
     <button
       class="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-35"
-      :disabled="!canPlay || (!cur && !room.state?.queue.length)"
+      :disabled="!canStart"
       :aria-label="status === 'playing' ? 'Jeda' : 'Putar'"
       @click="toggle"
     >
@@ -59,7 +51,7 @@ function toggle() {
       class="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-35"
       :disabled="!canPlay || !cur"
       aria-label="Berikutnya"
-      @click="room.send('next')"
+      @click="next"
     >
       <Icon name="next" :size="22" />
     </button>

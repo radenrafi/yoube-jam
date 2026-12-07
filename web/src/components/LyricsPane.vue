@@ -4,12 +4,16 @@
 // follow the room clock; tapping a line seeks (when playback isn't locked).
 // In sync mode a tap instead says "this line is being sung now" and shifts the
 // room's lyrics timing to match.
+// docked (desktop "Sedang diputar" column): a block in the column instead of an
+// overlay, with no backdrop of its own and smaller lines for the narrow width.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { fmtOffset, useLyrics, useLyricsSync } from '../composables/lyrics'
 import { useRoom } from '../stores/room'
 import Icon from './Icon.vue'
 import LyricsPicker from './LyricsPicker.vue'
 import LyricsSyncBar from './LyricsSyncBar.vue'
+
+defineProps<{ docked?: boolean }>()
 
 const room = useRoom()
 const lyr = useLyrics()
@@ -94,13 +98,19 @@ const skeleton = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3', 'w-3/4']
     role="region"
     aria-label="Lirik"
     data-no-drag
-    class="absolute inset-0 z-10 overflow-hidden rounded-[22px] bg-[#0b0a10]/90 shadow-[inset_0_0_0_0.5px_rgb(255_255_255/0.1)] lg:rounded-[28px]"
+    class="overflow-hidden"
+    :class="
+      docked
+        ? 'fill-glass relative flex min-h-0 flex-col rounded-[18px]'
+        : 'absolute inset-0 z-10 rounded-[22px] bg-[#0b0a10]/90 shadow-[inset_0_0_0_0.5px_rgb(255_255_255/0.1)]'
+    "
   >
     <!-- synced -->
     <div
       v-if="status === 'ready' && synced.length"
       ref="scroller"
-      class="no-scrollbar relative h-full overflow-y-auto overscroll-contain px-3 [-webkit-mask-image:linear-gradient(to_bottom,transparent,black_16%,black_84%,transparent)] [mask-image:linear-gradient(to_bottom,transparent,black_16%,black_84%,transparent)] lg:px-6"
+      class="no-scrollbar relative overflow-y-auto overscroll-contain [-webkit-mask-image:linear-gradient(to_bottom,transparent,black_16%,black_84%,transparent)] [mask-image:linear-gradient(to_bottom,transparent,black_16%,black_84%,transparent)]"
+      :class="docked ? 'min-h-0 flex-1 px-1' : 'h-full px-3'"
       @wheel.passive="userScrolled"
       @touchmove.passive="userScrolled"
       @keydown="userScrolled"
@@ -111,8 +121,9 @@ const skeleton = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3', 'w-3/4']
         :key="i"
         :ref="(el) => (lineEls[i] = el as HTMLElement | null)"
         type="button"
-        class="block w-full rounded-[14px] px-3 py-2 text-left text-[22px] font-semibold leading-tight tracking-[-0.02em] text-balance break-words transition-colors duration-200 ease-out lg:text-[26px]"
+        class="block w-full rounded-[14px] px-3 text-left font-semibold leading-tight text-balance break-words transition-colors duration-200 ease-out"
         :class="[
+          docked ? 'py-1.5 text-[17px] tracking-[-0.01em]' : 'py-2 text-[22px] tracking-[-0.02em]',
           i === activeIndex ? 'text-fg' : 'text-muted',
           canTap ? 'cursor-pointer hover:bg-white/[0.06] hover:text-fg' : 'cursor-default',
           syncing && i === activeIndex ? 'shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)]' : '',
@@ -129,12 +140,27 @@ const skeleton = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3', 'w-3/4']
     </div>
 
     <!-- plain text (no trusted timestamps) -->
-    <div v-else-if="status === 'ready'" class="no-scrollbar h-full overflow-y-auto overscroll-contain px-5 pb-8 pt-16 lg:px-8">
-      <p class="whitespace-pre-line text-balance break-words text-[18px] font-medium leading-relaxed text-fg">{{ plain }}</p>
+    <div
+      v-else-if="status === 'ready'"
+      class="no-scrollbar overflow-y-auto overscroll-contain"
+      :class="docked ? 'min-h-0 flex-1 px-4 pb-5 pt-2' : 'h-full px-5 pb-8 pt-16'"
+    >
+      <p
+        class="whitespace-pre-line text-balance break-words font-medium leading-relaxed text-fg"
+        :class="docked ? 'text-[15px]' : 'text-[18px]'"
+      >
+        {{ plain }}
+      </p>
     </div>
 
     <!-- loading: skeleton lines, not a spinner -->
-    <div v-else-if="status === 'loading'" class="flex h-full flex-col justify-center gap-4 px-6" aria-busy="true" aria-label="Memuat lirik">
+    <div
+      v-else-if="status === 'loading'"
+      class="flex flex-col justify-center gap-4 px-6"
+      :class="docked ? 'min-h-0 flex-1' : 'h-full'"
+      aria-busy="true"
+      aria-label="Memuat lirik"
+    >
       <span
         v-for="(w, i) in skeleton"
         :key="i"
@@ -145,7 +171,11 @@ const skeleton = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3', 'w-3/4']
     </div>
 
     <!-- empty / not found -->
-    <div v-else class="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
+    <div
+      v-else
+      class="flex flex-col items-center justify-center gap-2 text-center"
+      :class="docked ? 'min-h-0 flex-1 px-4 py-4' : 'h-full px-8'"
+    >
       <Icon name="lyrics" :size="28" class="text-muted" />
       <p class="text-[17px] font-semibold">
         {{ status === 'idle' ? 'Belum ada lagu' : source === 'none' ? 'Ditandai tanpa lirik' : 'Lirik tidak ditemukan' }}
@@ -172,16 +202,23 @@ const skeleton = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3', 'w-3/4']
     <!-- top-left, sync mode: what a tap does now -->
     <p
       v-if="syncing"
-      class="fill-glass absolute left-3 top-3 flex h-8 max-w-[calc(100%-5rem)] items-center rounded-full px-3 text-[12px] font-medium text-fg"
+      class="flex h-8 items-center rounded-full bg-white/[0.07] px-3 text-[12px] font-medium text-fg shadow-[inset_0_0_0_0.5px_rgb(255_255_255/0.1)]"
+      :class="docked ? 'order-first mx-2 mt-2 shrink-0 self-start' : 'absolute left-3 top-3 max-w-[calc(100%-5rem)]'"
     >
       Ketuk baris yang sedang dinyanyikan
     </p>
 
     <!-- top-left: change the room's lyrics, sync them, plain-only note -->
-    <div v-else-if="status === 'ready'" class="absolute left-3 top-3 flex max-w-[calc(100%-5rem)] flex-wrap items-center gap-2">
+    <!-- docked sits inside the column's glass, so its buttons are quiet text, never a second glass -->
+    <div
+      v-else-if="status === 'ready'"
+      class="flex flex-wrap items-center"
+      :class="docked ? 'order-first shrink-0 gap-0.5 px-1 pt-1' : 'absolute left-3 top-3 max-w-[calc(100%-5rem)] gap-2'"
+    >
       <button
         v-if="canChange"
-        class="press glass-clear flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 text-[13px] font-medium text-fg hover:bg-white/[0.12]"
+        class="press flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 text-[13px] font-medium"
+        :class="docked ? 'text-muted hover:bg-white/10 hover:text-fg' : 'glass-clear text-fg hover:bg-white/[0.12]'"
         :title="source === 'manual' ? 'Dipilih manual: ' + artist + ' – ' + track : 'Lirik salah? Pilih yang benar'"
         @click="pickerOpen = true"
       >
@@ -190,7 +227,8 @@ const skeleton = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3', 'w-3/4']
       </button>
       <button
         v-if="canSync"
-        class="press glass-clear flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 text-[13px] font-medium text-fg hover:bg-white/[0.12]"
+        class="press flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 text-[13px] font-medium"
+        :class="docked ? 'text-muted hover:bg-white/10 hover:text-fg' : 'glass-clear text-fg hover:bg-white/[0.12]'"
         :title="offset ? 'Timing lirik digeser ' + fmtOffset(offset) : 'Baris yang menyala tidak pas? Geser timing-nya'"
         @click="sync.open()"
       >
@@ -200,7 +238,8 @@ const skeleton = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3', 'w-3/4']
       </button>
       <span
         v-if="!synced.length"
-        class="fill-glass flex h-8 items-center rounded-full px-3 text-[12px] font-medium text-muted"
+        class="flex h-8 items-center rounded-full px-3 text-[12px] font-medium text-muted"
+        :class="docked ? '' : 'fill-glass'"
       >
         Tanpa penanda waktu
       </span>
@@ -214,6 +253,8 @@ const skeleton = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3', 'w-3/4']
     >
       <LyricsSyncBar
         v-if="syncing"
+        data-esc-owner
+        :flat="docked"
         :value="effectiveOffset"
         @step="sync.step"
         @reset="sync.reset"

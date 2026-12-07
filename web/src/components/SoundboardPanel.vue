@@ -125,7 +125,7 @@ const heading = computed(() => (shownQuery.value ? `Hasil untuk “${shownQuery.
       </button>
     </div>
 
-    <div v-if="loading && !sounds.length" class="grid grid-cols-2 gap-2 sm:max-lg:grid-cols-3" aria-busy="true" aria-label="Memuat suara">
+    <div v-if="loading && !sounds.length" class="grid grid-cols-2 gap-2 sm:max-lg:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]" aria-busy="true" aria-label="Memuat suara">
       <div v-for="i in 8" :key="i" class="h-[72px] animate-pulse rounded-[18px] bg-white/[0.08]" />
     </div>
 
@@ -144,7 +144,7 @@ const heading = computed(() => (shownQuery.value ? `Hasil untuk “${shownQuery.
       <p v-if="!sounds.length" class="px-1 text-[13px] text-muted">Tidak ada suara untuk “{{ shownQuery }}”. Coba kata lain.</p>
       <ul
         v-else
-        class="grid grid-cols-2 gap-2 transition-opacity sm:max-lg:grid-cols-3"
+        class="grid grid-cols-2 gap-2 transition-opacity sm:max-lg:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]"
         :class="loading ? 'opacity-60' : ''"
         :aria-busy="loading"
       >

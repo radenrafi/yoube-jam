@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Christmas: every 40 s Santa's sleigh flies in from the left and lands on the
-// snow among the trees at the foot of the queue column (xl only), rests a
+// snow among the trees at the foot of the "Sedang diputar" column (xl only), rests a
 // moment and leaves a gift. Then it climbs over to the top edge of the video, waves, leaves a gift
 // and takes off again. A landing spot that is not on screen is skipped. Decoration
 // only: no pointer events, no filters; off with the device's motion opt-out,
@@ -46,7 +46,7 @@ let run = 0 // the visit that owns the frame loop
 const sleighH = () => width.value * RATIO
 const arriveMs = (i: number) => (i === 0 ? ARRIVE : HOP)
 
-/** The snow among the trees in the queue column, or null when it is not on screen. */
+/** The snow among the trees at the foot of the right column, or null when it is not on screen. */
 function treeRect(): DOMRect | null {
   const r = document.querySelector('[data-santa-ground]')?.getBoundingClientRect()
   return r && r.width > 0 && r.top > sleighH() + 12 && r.top < window.innerHeight ? r : null

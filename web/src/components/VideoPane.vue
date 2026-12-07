@@ -205,7 +205,7 @@ watch([listening, localVolume], applyAudio)
 </script>
 
 <template>
-  <div class="relative aspect-video w-full overflow-hidden rounded-[22px] shadow-[0_24px_60px_-24px_rgb(0_0_0/0.8),inset_0_0_0_0.5px_rgb(255_255_255/0.1)] lg:rounded-[28px]" :class="current ? 'bg-black' : 'fill-glass'">
+  <div class="relative aspect-video w-full overflow-hidden rounded-[22px] shadow-[0_24px_60px_-24px_rgb(0_0_0/0.8),inset_0_0_0_0.5px_rgb(255_255_255/0.1)] lg:rounded-[18px]" :class="current ? 'bg-black' : 'fill-glass'">
     <div class="absolute inset-0" :class="{ invisible: showFallback || useStream }">
       <div ref="host" class="h-full w-full" />
     </div>

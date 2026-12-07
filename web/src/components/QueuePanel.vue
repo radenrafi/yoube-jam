@@ -43,7 +43,7 @@ function clearQueue() {
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div class="space-y-3 lg:mx-auto lg:max-w-3xl">
     <div class="flex items-end justify-between gap-3 px-1">
       <div class="min-w-0">
         <h2 class="text-[20px] font-semibold tracking-[-0.015em]">Berikutnya</h2>

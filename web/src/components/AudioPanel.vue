@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Commands } from '../api/protocol'
-import { festiveMotion } from '../composables/festive'
-import { showViz, vizAvailable } from '../composables/viz'
+import { useMedia } from '../composables/media'
 import { useRoom } from '../stores/room'
 import { fmtFreq, throttle } from '../util'
 import DjKnob from './DjKnob.vue'
@@ -12,6 +11,8 @@ import Toggle from './Toggle.vue'
 import VolumeControl from './VolumeControl.vue'
 
 const room = useRoom()
+// desktop keeps the host volume in the player bar, always in reach
+const isLg = useMedia('(min-width: 1024px)')
 const eq = computed(() => room.state?.eq)
 const canEq = computed(() => room.can('eq') && !!eq.value?.available)
 
@@ -98,9 +99,14 @@ const fmtGain = (g: number) => (g > 0 ? '+' : '') + g.toFixed(Math.abs(g) < 10 ?
 </script>
 
 <template>
-  <div class="divide-y divide-line">
-    <!-- Volume -->
-    <section class="space-y-2 pb-5">
+  <!-- room audio only; what belongs to this device lives in Setelan.
+       Wide screens: crossfade and DJ EQ side by side. -->
+  <div
+    class="divide-y divide-line"
+    :class="dj?.available ? 'xl:grid xl:grid-cols-2 xl:items-start xl:gap-x-10 xl:divide-y-0' : 'lg:mx-auto lg:max-w-2xl'"
+  >
+    <!-- Volume (phones) -->
+    <section v-if="!isLg" class="space-y-2 pb-5">
       <div class="flex items-center justify-between px-1">
         <h2 class="text-[17px] font-semibold">Volume host</h2>
         <span v-if="room.state?.locks.volume" class="flex items-center gap-1 text-xs text-muted">
@@ -114,7 +120,7 @@ const fmtGain = (g: number) => (g > 0 ? '+' : '') + g.toFixed(Math.abs(g) < 10 ?
     </section>
 
     <!-- Crossfade -->
-    <section class="space-y-2 py-5">
+    <section class="space-y-2 py-5 lg:pt-0 xl:pb-0">
       <div class="flex items-center justify-between px-1">
         <h2 class="text-[17px] font-semibold">Crossfade</h2>
         <span class="text-[15px] tabular-nums" :class="xfShown ? 'text-fg' : 'text-muted'">
@@ -161,32 +167,9 @@ const fmtGain = (g: number) => (g > 0 ? '+' : '') + g.toFixed(Math.abs(g) < 10 ?
       </label>
     </section>
 
-    <!-- Tampilan: per perangkat, tidak mengubah apa pun di host -->
-    <section v-if="vizAvailable || room.state?.christmas" class="space-y-4 py-5">
-      <label v-if="vizAvailable" class="flex items-center justify-between gap-4 px-1">
-        <span class="min-w-0">
-          <span class="block text-[15px] font-medium">Latar bergerak</span>
-          <span class="block text-[13px] leading-relaxed text-muted">
-            Kunang-kunang di latar menyala mengikuti suara dari speaker host. Hanya berlaku di perangkat ini.
-          </span>
-        </span>
-        <Toggle v-model="showViz" label="Latar bergerak" />
-      </label>
-      <label v-if="room.state?.christmas" class="flex items-center justify-between gap-4 px-1">
-        <span class="min-w-0">
-          <span class="block text-[15px] font-medium">Animasi Natal</span>
-          <span class="block text-[13px] leading-relaxed text-muted">
-            Salju, lampu berkedip, dan konfeti saat lagu ditambah. Matikan kalau HP terasa berat. Hanya berlaku di
-            perangkat ini.
-          </span>
-        </span>
-        <Toggle v-model="festiveMotion" label="Animasi Natal" />
-      </label>
-    </section>
-
     <!-- DJ EQ: ffmpeg filters on the mpv decks, music only -->
-    <section v-if="dj?.available" class="space-y-4 py-5">
-      <div class="flex items-center justify-between gap-2 px-1">
+    <section v-if="dj?.available" class="space-y-4 py-5 xl:py-0">
+      <div class="flex items-center justify-between gap-2 px-1 xl:-mt-1">
         <h2 class="text-[17px] font-semibold">DJ EQ</h2>
         <div class="flex items-center gap-3">
           <span v-if="room.state?.locks.eq" class="flex items-center gap-1 text-xs text-muted">
