@@ -14,6 +14,7 @@ import SearchPanel from './components/SearchPanel.vue'
 import SoundboardPanel from './components/SoundboardPanel.vue'
 import ChatPanel from './components/ChatPanel.vue'
 import ChristmasBurst from './components/ChristmasBurst.vue'
+import SantaFlight from './components/SantaFlight.vue'
 import FestiveTrim from './components/FestiveTrim.vue'
 import Icon from './components/Icon.vue'
 import TabBar, { type TabDef } from './components/TabBar.vue'
@@ -278,6 +279,7 @@ function rename() {
 
   <VoteBanner />
   <ChristmasBurst v-if="christmas" />
+  <SantaFlight v-if="christmas" />
 
   <!-- toasts (below the vote banner on mobile while one is running) -->
   <div

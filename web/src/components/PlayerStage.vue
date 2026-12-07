@@ -133,7 +133,10 @@ onBeforeUnmount(() => {
         @pointerup="up"
         @pointercancel="up"
       >
-        <VideoPane />
+        <!-- Santa lands on the top edge of this box -->
+        <div data-santa-pad>
+          <VideoPane />
+        </div>
         <LyricsPane v-if="lyricsOpen" />
         <button
           v-if="lyricsAvailable"

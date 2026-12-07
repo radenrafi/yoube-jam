@@ -16,6 +16,11 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 3,
+    date: '2026-12-07',
+    items: ['Saat Tema Natal menyala, sinterklas dan keretanya sesekali mampir mendarat di atas video.'],
+  },
+  {
     id: 2,
     date: '2026-12-07',
     items: [
