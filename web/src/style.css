@@ -246,18 +246,29 @@ input[type="range"].slider::-moz-range-thumb {
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
 }
 
-/* Scrubber: thin at rest, thumb grows in on hover / drag. */
-input[type="range"].slider.scrub::-webkit-slider-thumb {
-  transform: scale(0.6);
+/* Waveform seek: the canvas below is the visible bar. A 1px thumb makes a click
+   land exactly where the pointer is. */
+input[type="range"].wave-input {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: pan-y;
 }
-input[type="range"].slider.scrub:hover::-webkit-slider-thumb,
-input[type="range"].slider.scrub:focus-visible::-webkit-slider-thumb {
-  transform: scale(0.9);
+input[type="range"].wave-input:disabled {
+  cursor: not-allowed;
 }
-input[type="range"].slider.scrub:active::-webkit-slider-thumb {
-  transform: scale(1.1);
+input[type="range"].wave-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1px;
+  height: 56px;
 }
-
+input[type="range"].wave-input::-moz-range-thumb {
+  width: 1px;
+  height: 56px;
+  border: 0;
+}
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

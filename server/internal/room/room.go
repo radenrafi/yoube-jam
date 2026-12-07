@@ -247,6 +247,33 @@ func (r *Room) broadcastFocus() {
 	}
 }
 
+// UpcomingItem returns a copy of the playing or next-queued track with this
+// videoID, or false when it is neither. Blocks like CurrentItem.
+func (r *Room) UpcomingItem(videoID string) (Item, bool) {
+	ch := make(chan *Item, 1)
+	r.do(func() {
+		if c := r.st.Current; c != nil && c.VideoID == videoID {
+			it := *c
+			ch <- &it
+			return
+		}
+		if len(r.st.Queue) > 0 && r.st.Queue[0].VideoID == videoID {
+			it := r.st.Queue[0]
+			ch <- &it
+			return
+		}
+		ch <- nil
+	})
+	select {
+	case it := <-ch:
+		if it != nil {
+			return *it, true
+		}
+	case <-r.ctx.Done():
+	}
+	return Item{}, false
+}
+
 // CurrentItem returns a copy of the track now playing, or false when idle.
 // Blocks until the room goroutine answers (or the room shuts down).
 func (r *Room) CurrentItem() (Item, bool) {
