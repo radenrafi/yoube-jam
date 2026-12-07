@@ -120,6 +120,7 @@ components:
   chip-preset-selected:
     backgroundColor: "{colors.rose-fill}"
     textColor: "{colors.on-rose}"
+  input-search:
     backgroundColor: "rgb(255 255 255 / 0.07)"
     textColor: "{colors.fg}"
     typography: "{typography.field}"
@@ -351,7 +352,8 @@ A room-wide theme the host switches on in "Kontrol host" (`State.christmas`, per
 - **Accent:** `rose` becomes Christmas red `#ff5a5f` and `rose-fill` becomes `#c8102e` (white text 5.9:1). They are used only where the rose was: play, progress, selection, toggle-on. The play button's glow turns gold (`--play-glow`).
 - **Idle room:** red, pine and gold glows (`--idle-1..3`), never violet. The scrim is unchanged.
 - **Decoration tokens:** `--xmas-red`, `--xmas-green`, `--xmas-gold`, `--xmas-white` and `--snow`. They are for decoration only (bulbs, the Santa hat, confetti) and never go on a control. Decoration has no filter and no backdrop-filter (No Glass on Glass still applies) and never takes pointer events.
-- **Santa's visit:** every 40s a small sleigh with two reindeer (190px wide, 140px on phones) flies in, lands on the top edge of the video for about 5s (waves, leaves a gift) and takes off. It is the only decoration that crosses the screen; it never covers the video while parked.
+- **Santa's visit:** every 40s a small sleigh with two reindeer (190px wide, 140px on phones) flies in from the left and glides in low and slides to a stop on the snow among the trees in the grove (xl only) (nose up as it touches down, snow thrown up behind the runners), rests about 3.6s and leaves a gift. It then runs along the snow, lifts off slowly and climbs over to the top edge of the video, rests about 5s (waves, leaves a gift) and takes off. A spot that is off screen is skipped. It is the only decoration that crosses the screen; it never covers the video while parked.
+- **Grove:** five small trees (48 to 104px) with gifts on a snow drift, standing at the foot of the queue column (xl only; hidden under 660px viewport height). It takes its own 128px below the queue, never over it. A 7s looping wind bends the trees from the foot (the top travels furthest), crossing from left to right, while baubles swing and a few flakes drift past; motion off leaves them still. Its fairy lights follow the same bands as the light strings; one cool blue bulb colour is added for contrast against the green.
 - **Snow** falls on its own canvas above the scrim, inside the backdrop, so the glass blurs it. It gusts and swirls on the kick while music plays. It is the theme's focal motion.
 - **Light strings** sit along the top of the glass panels, under a snow drift on the rim. While idle, the bulbs run a CSS opacity chase. With the host's audio levels, each colour group follows one band (`festive.ts` writes `--b0..3`).
 - **Confetti** bursts only for meaningful events: a new song starts (two cannons from the bottom corners), you add a song (from your tap), or someone else adds one (a small shower). At most 140 pieces.
