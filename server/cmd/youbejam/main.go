@@ -32,6 +32,7 @@ import (
 	"youbejam/internal/player"
 	"youbejam/internal/room"
 	"youbejam/internal/soundboard"
+	"youbejam/internal/spectrum"
 	"youbejam/internal/store"
 	"youbejam/internal/viz"
 	"youbejam/internal/waveform"
@@ -58,6 +59,7 @@ func main() {
 		soundOn   = flag.Bool("soundboard", true, "soundboard: effects from myinstants.com played on the host (downloads mp3 files; needs pw-play or mpv)")
 		vizOn     = flag.Bool("viz", true, "send audio levels (captured from the host output with pw-record) so client backgrounds move with the music")
 		waveOn    = flag.Bool("waveform", true, "draw the seek bar from the song's audio (needs ffmpeg)")
+		barsOn    = flag.Bool("spectrum", true, "draw the bar visualizer from the song's audio (needs ffmpeg)")
 		djOn      = flag.Bool("djeq", true, "DJ EQ: low/mid/high knobs as ffmpeg filters on the mpv decks (music only)")
 	)
 	flag.Parse()
@@ -69,7 +71,7 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	slog.SetDefault(log)
 
-	if err := run(log, *addr, *video, *maxHeight, *ytdlPath, *jsRuntime, *sink, *eqDir, *dataDir, *token, strings.Fields(*mpvArgs), *lyricsOn, *bpmOn, *vizOn, *soundOn, *djOn, *waveOn); err != nil {
+	if err := run(log, *addr, *video, *maxHeight, *ytdlPath, *jsRuntime, *sink, *eqDir, *dataDir, *token, strings.Fields(*mpvArgs), *lyricsOn, *bpmOn, *vizOn, *soundOn, *djOn, *waveOn, *barsOn); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
@@ -90,7 +92,7 @@ func findYtdlp(flagPath string) (string, error) {
 	return "", errors.New("yt-dlp tidak ditemukan; pasang atau pakai -ytdlp")
 }
 
-func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsRuntime, sink, eqDir, dataDir, token string, mpvArgs []string, lyricsOn, bpmOn, vizOn, soundOn, djOn, waveOn bool) error {
+func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsRuntime, sink, eqDir, dataDir, token string, mpvArgs []string, lyricsOn, bpmOn, vizOn, soundOn, djOn, waveOn, barsOn bool) error {
 	ytdlPath, err := findYtdlp(ytdlFlag)
 	if err != nil {
 		return err
@@ -163,6 +165,15 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 			waveSvc = waveform.NewService(ctx, ff, yt.AudioStream, filepath.Join(dataDir, "waveform"), log)
 		} else {
 			log.Warn("ffmpeg tidak ditemukan, waveform mati")
+		}
+	}
+
+	var specSvc *spectrum.Service
+	if barsOn {
+		if ff, err := exec.LookPath("ffmpeg"); err == nil {
+			specSvc = spectrum.NewService(ctx, ff, yt.AudioStream, filepath.Join(dataDir, "spectrum"), log)
+		} else {
+			log.Warn("ffmpeg tidak ditemukan, bar visualizer mati")
 		}
 	}
 
@@ -261,7 +272,7 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 	mux := http.NewServeMux()
 	mux.Handle("/ws", h)
 	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
-		info := map[string]any{"urls": lanURLs(port), "lyrics": lyricsOn, "viz": vizOn, "soundboard": soundOn}
+		info := map[string]any{"urls": lanURLs(port), "lyrics": lyricsOn, "viz": vizOn, "soundboard": soundOn, "spectrum": specSvc != nil}
 		if h.IsHost(r) {
 			info["hostToken"] = token
 		}
@@ -401,6 +412,28 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(map[string]any{"videoId": it.VideoID, "peaks": peaks})
+	})
+	// Bar levels of the whole song for the visualizer under the video, in the
+	// layout spectrum.Encode documents (binary, no JSON). Same rules as the
+	// waveform: the playing song or the next one, taken from room state.
+	mux.HandleFunc("/api/spectrum", func(w http.ResponseWriter, r *http.Request) {
+		if specSvc == nil {
+			http.Error(w, "spectrum mati", http.StatusNotFound)
+			return
+		}
+		it, ok := rm.UpcomingItem(r.URL.Query().Get("videoId"))
+		if !ok {
+			http.Error(w, "lagu sudah berganti", http.StatusConflict)
+			return
+		}
+		data, err := specSvc.Get(r.Context(), it.VideoID, it.Duration)
+		if err != nil {
+			http.Error(w, "spectrum tidak tersedia", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(data)
 	})
 	mux.Handle("/", spa(web.FS()))
 

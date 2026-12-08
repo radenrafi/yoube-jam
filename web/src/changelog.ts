@@ -23,6 +23,7 @@ export const releases: Release[] = [
       'Di laptop, video bisa dibesarkan lewat tombol di pojok kolom "Sedang diputar". Tekan Esc untuk mengecilkannya lagi.',
       'Di HP, Audio dan Orang sekarang ada di tab Lainnya.',
       'Halaman Setelan baru untuk hal yang hanya berlaku di perangkatmu: nama, lirik, latar bergerak, dan Animasi Natal. Daftar "Yang baru" juga pindah ke sana.',
+      'Ada bar visualizer di bawah judul lagu: 32 bar yang bergerak halus mengikuti lagu yang diputar, pas dengan posisinya, di atas daftar lagu berikutnya. Bisa dimatikan per perangkat di Setelan.',
     ],
   },
   {

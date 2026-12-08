@@ -7,6 +7,7 @@
 // Never wrap VideoPane in v-if, a keyed element or a Teleport.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { reducedMotion } from '../composables/festive'
+import { barsOn } from '../composables/spectrum'
 import { loadLyricsInfo, lyricsAvailable, showLyrics } from '../composables/lyrics'
 import { useMedia } from '../composables/media'
 import AmbientBackdrop from './AmbientBackdrop.vue'
@@ -21,6 +22,7 @@ import { useRoom } from '../stores/room'
 import { fmtTime } from '../util'
 import NowPlaying from './NowPlaying.vue'
 import NowPlayingInfo from './NowPlayingInfo.vue'
+import SpectrumBars from './SpectrumBars.vue'
 import UpNextList from './UpNextList.vue'
 import VideoPane from './VideoPane.vue'
 import VolumeControl from './VolumeControl.vue'
@@ -45,12 +47,13 @@ const onResize = () => (vh.value = window.innerHeight)
 window.addEventListener('resize', onResize)
 const LYRICS_MIN = 200 // the pane's min height plus its gap
 const GROVE = 128
+const BARS = 52 // the bar visualizer and its gap
 const ROW = 52 // one coming song
 const free = computed(() => {
   const column = vh.value - (isXl.value ? 136 : 124) // page padding and the player bar
   const video = ((isXl.value ? 396 : 276) * 9) / 16
   // top padding, title row, video, the song's info (two-line title), gaps
-  return column - ((christmas.value ? 32 : 8) + 48 + video + 16 + 100 + 16 + 12) - (lyricsOpen.value ? LYRICS_MIN : 0)
+  return column - ((christmas.value ? 32 : 8) + 48 + video + 16 + 100 + 16 + 12) - (lyricsOpen.value ? LYRICS_MIN : 0) - (barsOn.value ? BARS : 0)
 })
 // the trees stand at the foot of the column (never under a wide video), and
 // only where one coming song still fits above them
@@ -261,19 +264,24 @@ onBeforeUnmount(() => {
           :class="theater ? 'col-start-1 row-start-2 mx-auto w-[min(100%,calc((100dvh-22rem)*16/9))]' : ''"
         />
 
+        <!-- phone sheet and theater: under the title (desktop has it above "Berikutnya") -->
+        <SpectrumBars
+          v-if="sheet || theater"
+          class="shrink-0 px-1"
+          :class="theater ? 'col-start-1 row-start-3 mx-auto w-[min(100%,calc((100dvh-22rem)*16/9))]' : ''"
+        />
+
         <LyricsPane
           v-if="lyricsOpen && !sheet"
           docked
           :class="theater ? 'col-start-2 row-span-2 row-start-1 min-h-0' : 'min-h-[9rem] flex-1'"
         />
 
-        <!-- mt-auto: it keeps its place at the foot whether or not the lyrics are open -->
-        <UpNextList
-          v-if="!sheet && !theater && listFits"
-          class="mt-auto shrink-0 border-t border-line pt-1"
-          :max="upNextMax"
-          @queue="emit('queue')"
-        />
+        <!-- mt-auto: it keeps its place at the foot whether or not the lyrics are open; the bars sit right above its divider -->
+        <div v-if="!sheet && !theater" class="mt-auto shrink-0">
+          <SpectrumBars class="px-1 pb-3" />
+          <UpNextList v-if="listFits" class="border-t border-line pt-1" :max="upNextMax" @queue="emit('queue')" />
+        </div>
 
         <button
           v-if="sheet"

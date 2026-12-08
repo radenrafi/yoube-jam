@@ -5,6 +5,7 @@ import { releases } from '../changelog'
 import { festiveMotion } from '../composables/festive'
 import { lyricsAvailable, showLyrics } from '../composables/lyrics'
 import { releaseDate, unseenCount } from '../composables/news'
+import { showBars, spectrumAvailable } from '../composables/spectrum'
 import { showViz, vizAvailable } from '../composables/viz'
 import { useRoom } from '../stores/room'
 import Icon from './Icon.vue'
@@ -37,7 +38,7 @@ const latestRelease = releases[0]
     </section>
 
     <!-- per device: nothing here changes the host or anyone else -->
-    <section v-if="lyricsAvailable || vizAvailable || room.state?.christmas" class="space-y-4 py-5">
+    <section v-if="lyricsAvailable || vizAvailable || spectrumAvailable || room.state?.christmas" class="space-y-4 py-5">
       <h2 class="px-1 text-[17px] font-semibold">Tampilan</h2>
       <label v-if="lyricsAvailable" class="flex items-center justify-between gap-4 px-1">
         <span class="min-w-0">
@@ -56,6 +57,15 @@ const latestRelease = releases[0]
           </span>
         </span>
         <Toggle v-model="showViz" label="Latar bergerak" />
+      </label>
+      <label v-if="spectrumAvailable" class="flex items-center justify-between gap-4 px-1">
+        <span class="min-w-0">
+          <span class="block text-[15px] font-medium">Bar visualizer</span>
+          <span class="block text-[13px] leading-relaxed text-muted">
+            Bar di bawah video yang bergerak mengikuti lagu yang diputar. Matikan kalau HP terasa berat. Hanya berlaku di perangkat ini.
+          </span>
+        </span>
+        <Toggle v-model="showBars" label="Bar visualizer" />
       </label>
       <label v-if="room.state?.christmas" class="flex items-center justify-between gap-4 px-1">
         <span class="min-w-0">
