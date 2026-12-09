@@ -80,6 +80,31 @@ func Estimate(x []float32) (bpm, conf float64) {
 	return Fold(refine(env, agree[len(agree)/2])), float64(bestN) / float64(len(ts))
 }
 
+// Phase is where the beats sit: the time in seconds, from the start of x and
+// within one beat length, of the beat grid of period 60/bpm that lines up best
+// with the onsets. Every later beat is Phase + k*60/bpm. The envelope has a
+// small constant lag of its own; it is the same for every track, so two phases
+// measured here can be compared with each other (not with the wall clock).
+func Phase(x []float32, bpm float64) float64 {
+	env := envelope(x)
+	if bpm <= 0 || len(env) < 4*SampleRate/hop {
+		return 0
+	}
+	fps := float64(SampleRate) / hop
+	period := fps * 60 / bpm
+	best, at := math.Inf(-1), 0.0
+	for f := 0.0; f < period; f += 0.25 {
+		var sum float64
+		for p := f; p < float64(len(env)-1); p += period {
+			sum += interp(env, p)
+		}
+		if sum > best {
+			best, at = sum, f
+		}
+	}
+	return at / fps
+}
+
 // refine sharpens a tempo found on a coarse grid. It searches +-2.5% around t
 // at 0.02 BPM steps, scoring each candidate by the autocorrelation of the whole
 // envelope at 1..refineBeats beat lengths: a timing error of one frame

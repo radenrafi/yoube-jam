@@ -119,6 +119,10 @@ type State struct {
 	// NextSync is the speed ratio the next queue item will get when the
 	// automatic crossfade starts; null when no tempo shift will be applied.
 	NextSync *float64 `json:"nextSync"`
+	// BeatSync is true while the incoming track of an automatic crossfade has
+	// been lined up beat to beat with the outgoing one (and until its tempo
+	// is back to normal), so clients can show it.
+	BeatSync bool `json:"beatSync"`
 	// VoteMode makes guests' playback commands go through a vote.
 	VoteMode bool  `json:"voteMode"`
 	Vote     *Vote `json:"vote"` // null when no vote is running
@@ -156,6 +160,8 @@ func (s *State) field(k string) any {
 		return s.BPMSync
 	case "nextSync":
 		return s.NextSync
+	case "beatSync":
+		return s.BeatSync
 	case "voteMode":
 		return s.VoteMode
 	case "vote":

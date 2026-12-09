@@ -37,6 +37,17 @@ const cur = computed(() => room.state?.current ?? null)
       </template>
       <p v-else class="mt-1 text-[15px] text-muted" :class="compact ? '' : 'truncate'">Tambahkan lagu dari tab Cari.</p>
     </div>
+    <!-- while the song that just came in is lined up beat to beat with the last one -->
+    <Transition name="beat">
+      <span
+        v-if="room.state?.beatSync"
+        class="fill-glass mt-1 flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-fg"
+        title="Ketukan lagu ini diselaraskan dengan lagu sebelumnya"
+      >
+        <span class="beat-dot h-1.5 w-1.5 rounded-full bg-fg" aria-hidden="true" />
+        Beat sync
+      </span>
+    </Transition>
     <span
       v-if="room.state?.locks.playback"
       class="fill-glass mt-1 flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted"
@@ -55,6 +66,30 @@ const cur = computed(() => room.state?.current ?? null)
 </template>
 
 <style scoped>
+.beat-enter-active,
+.beat-leave-active {
+  transition:
+    opacity 0.4s ease,
+    transform 0.4s ease;
+}
+.beat-enter-from,
+.beat-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .beat-dot {
+    animation: beat-pulse 0.5s ease-in-out infinite alternate;
+  }
+}
+@keyframes beat-pulse {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
 .np-facts {
   overflow-x: clip;
 }

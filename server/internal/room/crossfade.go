@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"youbejam/internal/bpm"
 	"youbejam/internal/player"
 )
 
@@ -110,6 +111,103 @@ func tempoRatio(outBPM, inBPM float64) (ratio float64, ok bool) {
 		}
 	}
 	return ratio, true
+}
+
+// beatSeek is where to start the incoming track so that its beats fall on the
+// outgoing track's beats, as DJ software does when it syncs beats and not just
+// tempos. The outgoing track is at outPos (media seconds) playing at outSpeed,
+// the incoming one will play at inSpeed. The next outgoing beat comes in
+// d seconds of wall time; the incoming track must be on one of its own beats
+// then, which means starting up to one beat length into it.
+func beatSeek(out, in bpm.Grid, outPos, outSpeed, inSpeed float64) float64 {
+	to, ti := 60/out.Exact, 60/in.Exact
+	next := out.Phase + math.Ceil((outPos-out.Phase)/to)*to
+	d := (next - outPos) / math.Max(0.5, outSpeed)
+	start := math.Mod(in.Phase-inSpeed*d, ti)
+	if start < 0 {
+		start += ti
+	}
+	return start
+}
+
+// beatTrack follows a beat sync after the incoming deck started. The seek in
+// swapTo only aims: mpv needs a moment to start and the stream may stall, so
+// a short while into the fade the real positions of both decks are read and
+// the incoming one is nudged until the beats coincide.
+type beatTrack struct {
+	active bool
+	out    int // outgoing deck
+	og, ig bpm.Grid
+	at     time.Time // when the incoming deck was unpaused
+	checks int
+}
+
+const (
+	beatCheckAfter = 500 * time.Millisecond // before this the positions are still settling
+	beatCheckEvery = 1200 * time.Millisecond
+	beatChecksMax  = 4
+	beatTolerance  = 0.012 // seconds; below this the beats are together
+)
+
+// wrapHalf folds x (in beats) into [-0.5, 0.5).
+func wrapHalf(x float64) float64 { return x - math.Floor(x+0.5) }
+
+// beatOffset is how far, in seconds of the incoming track, its beat falls
+// after the outgoing one at the same instant (positive = incoming is late).
+func beatOffset(og, ig bpm.Grid, outPos, inPos float64) float64 {
+	fo := (outPos - og.Phase) / (60 / og.Exact)
+	fi := (inPos - ig.Phase) / (60 / ig.Exact)
+	return -wrapHalf(fi-fo) * 60 / ig.Exact
+}
+
+// tickBeat measures the real beat offset and corrects the incoming deck.
+func (r *Room) tickBeat() {
+	b := &r.beat
+	if !b.active {
+		return
+	}
+	if r.fade.out != b.out || b.checks >= beatChecksMax {
+		r.beat = beatTrack{}
+		return
+	}
+	if r.fade.start.IsZero() {
+		return // the incoming deck has not begun to play yet
+	}
+	if wait := beatCheckAfter + time.Duration(b.checks)*beatCheckEvery; time.Since(b.at) < wait {
+		return
+	}
+	b.checks++
+	od, id := r.decks[b.out], r.cur()
+	if !od.up || !id.up {
+		return
+	}
+	// both reads are a few ms apart; the error shows up as a few ms of offset
+	po, e1 := od.p.TimePos()
+	pi, e2 := id.p.TimePos()
+	if e1 != nil || e2 != nil {
+		return
+	}
+	off := beatOffset(b.og, b.ig, po, pi)
+	r.log.Info("beat sync check", "late_ms", math.Round(off*1000), "n", b.checks)
+	if math.Abs(off) < beatTolerance {
+		r.beat = beatTrack{}
+		return
+	}
+	// two nudges at most: past that the reading is chasing the audio device's
+	// own timing noise, and each seek is a small glitch
+	if b.checks > 2 {
+		return
+	}
+	if at := pi + off; at >= 0 && id.p.SeekExact(at) == nil {
+		r.setClock(at)
+	}
+}
+
+func (r *Room) setBeatSync(v bool) {
+	if r.st.BeatSync != v {
+		r.st.BeatSync = v
+		r.mark("beatSync")
+	}
 }
 
 // tempoFor decides the speed of next when it is crossfaded in after cur.
@@ -222,8 +320,13 @@ func (r *Room) endFade(restore bool) {
 func (r *Room) swapTo(it Item, start float64, dur time.Duration) error {
 	r.retried = false
 	r.wantBPM(it)
+	wantStart := start
 	speed := r.nextTempo // set by autoCrossfade only
 	r.nextTempo = 0
+	align := r.nextAlign
+	r.nextAlign = false
+	r.beat = beatTrack{}
+	from := r.st.Current
 	r.tempo = tempo{}
 	gain := r.gainAct
 	r.endFade(false)
@@ -240,6 +343,28 @@ func (r *Room) swapTo(it Item, start float64, dur time.Duration) error {
 		return r.load(it, start, false, "")
 	}
 
+	// a skip (next, play now, queue jump) syncs like the end-of-track fade does
+	if cross && !align && speed == 0 && r.st.BPMSync && from != nil && start == 0 {
+		speed, align = r.tempoFor(*from, it), true
+	}
+	// beat sync: the incoming track starts on a beat that meets one of the
+	// outgoing track's, so the two grooves run together through the fade
+	var og, ig bpm.Grid
+	beatAt := 0.0
+	if cross && align && from != nil && start == 0 {
+		var okO, okI bool
+		og, okO = r.grids[from.VideoID]
+		ig, okI = r.grids[it.VideoID]
+		if okO && okI {
+			in := speed
+			if in <= 0 {
+				in = 1
+			}
+			beatAt = beatSeek(og, ig, r.position(), od.speed, in)
+		} else {
+			r.log.Info("beat sync skipped: beat grid unknown", "from", okO, "to", okI)
+		}
+	}
 	if cross && speed > 0 {
 		r.setSpeed(n, speed) // before it is unpaused
 	}
@@ -251,6 +376,9 @@ func (r *Room) swapTo(it Item, start float64, dur time.Duration) error {
 			_ = nd.p.SetGain(1)
 		}
 		r.showVideo(n, true)
+		if beatAt > 0.005 && ready && nd.p.SeekExact(beatAt) == nil {
+			start = beatAt
+		}
 		if err := nd.p.SetPause(false); err != nil {
 			reuse = false
 		}
@@ -264,17 +392,25 @@ func (r *Room) swapTo(it Item, start float64, dur time.Duration) error {
 			_ = nd.p.SetGain(1)
 		}
 		r.showVideo(n, false)
+		if beatAt > 0.005 {
+			start = beatAt // a fresh load: the check below fixes what loading costs
+		}
 		id, err := nd.p.Load(ytURL(it.VideoID), start, false, "")
 		if err != nil {
 			r.stopDeck(n)
 			if gain < 1 {
 				r.setGain(r.act, 1)
 			}
-			return r.load(it, start, false, "")
+			return r.load(it, wantStart, false, "")
 		}
 		nd.entryID = id
 	}
 
+	if beatAt > 0.005 && start == beatAt {
+		r.beat = beatTrack{active: true, out: old, og: og, ig: ig, at: time.Now()}
+		r.setBeatSync(true)
+		r.log.Info("beat sync", "skip", math.Round(beatAt*1000)/1000, "preloaded", ready)
+	}
 	r.act = n
 	if cross && speed > 0 {
 		now := time.Now()
@@ -327,6 +463,10 @@ func (r *Room) tick() {
 		}
 	}
 	r.tickTempo()
+	r.tickBeat()
+	if r.st.BeatSync && r.fade.out < 0 && !r.tempo.active {
+		r.setBeatSync(false) // the fade and any tempo ramp are over
+	}
 	r.applyDJ() // no-op unless a deck's filter graph was rebuilt
 	r.autoCrossfade()
 }
@@ -392,8 +532,9 @@ func (r *Room) autoCrossfade() {
 	}
 	if r.pre != nil && r.pre.ready && !r.pre.failed && remaining <= x+endMargin {
 		r.nextTempo = r.tempoFor(*c, next)
+		r.nextAlign = r.st.BPMSync
 		err := r.advance(x)
-		r.nextTempo = 0
+		r.nextTempo, r.nextAlign = 0, false
 		if err != nil {
 			r.toastAll(err.Error(), "error")
 		}

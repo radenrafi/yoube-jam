@@ -113,7 +113,15 @@ type Room struct {
 	tempo   tempo   // BPM-sync tempo shift of the active deck, see crossfade.go
 	// nextTempo hands autoCrossfade's speed ratio to the swapTo it triggers.
 	nextTempo float64
-	retried   bool // current item already retried with RetryLoadOptions
+	// nextAlign asks that swapTo also line the incoming beat up with the
+	// outgoing one (set with nextTempo, by autoCrossfade only).
+	nextAlign bool
+	// beat follows the beat sync of the running crossfade (see beatTrack).
+	beat beatTrack
+	// grids are the beat grids the BPM service measured, by video id. Memory
+	// only: they are measured again after a restart.
+	grids   map[string]bpm.Grid
+	retried bool // current item already retried with RetryLoadOptions
 
 	soundAt  map[string]time.Time // last soundboard press per client
 	lyricsAt map[string]time.Time // last lyrics choice per client
@@ -1732,13 +1740,19 @@ func (r *Room) wantBPM(items ...Item) {
 		return
 	}
 	for _, it := range items {
-		if it.BPM > 0 || it.Duration < minBPMDuration {
+		if _, ok := r.grids[it.VideoID]; (it.BPM > 0 && ok) || it.Duration < minBPMDuration {
 			continue
 		}
 		vid := it.VideoID
-		r.cfg.BPM.Request(vid, it.Duration, func(b float64) {
-			if b > 0 {
-				r.do(func() { r.applyBPM(vid, b) })
+		r.cfg.BPM.RequestGrid(vid, it.Duration, func(g bpm.Grid) {
+			if g.BPM > 0 {
+				r.do(func() {
+					if r.grids == nil {
+						r.grids = map[string]bpm.Grid{}
+					}
+					r.grids[vid] = g
+					r.applyBPM(vid, g.BPM)
+				})
 			}
 		})
 	}

@@ -70,3 +70,25 @@ func TestFold(t *testing.T) {
 		}
 	}
 }
+
+// shifting a track later by some time shifts its beat phase by the same, so
+// two tracks' phases can be lined up
+func TestPhaseFollowsTheBeat(t *testing.T) {
+	const bpm = 124.0
+	period := 60 / bpm
+	base := clickTrack(bpm, 60)
+	p0 := Phase(base, bpm)
+	for _, shift := range []float64{0.07, 0.19, 0.33, 0.45} {
+		x := append(make([]float32, int(shift*SampleRate)), base...)
+		want := math.Mod(p0+shift, period)
+		got := Phase(x, bpm)
+		d := math.Abs(got - want)
+		d = math.Min(d, period-d) // phase wraps
+		if d > 0.025 {
+			t.Errorf("shift %.2f: phase %.3f, want %.3f (off %.0f ms)", shift, got, want, d*1000)
+		}
+	}
+	if Phase(base, 0) != 0 || Phase(make([]float32, SampleRate), bpm) != 0 {
+		t.Error("no tempo or too little audio must give 0")
+	}
+}

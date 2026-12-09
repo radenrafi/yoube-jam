@@ -108,6 +108,7 @@ export interface State {
   crossfade: number // seconds between tracks, 0 = off
   bpmSync: boolean // beat-match the next track during auto crossfade
   nextSync: number | null // speed ratio the next item gets, null = no shift
+  beatSync: boolean // the track coming in was lined up beat to beat with the one going out
   voteMode: boolean // guests' playback commands go through a vote
   vote: Vote | null
   christmas: boolean // room-wide Christmas theme (host switch)
