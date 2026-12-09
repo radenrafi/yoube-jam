@@ -24,6 +24,7 @@ export const releases: Release[] = [
       'Di HP, Audio dan Orang sekarang ada di tab Lainnya.',
       'Halaman Setelan baru untuk hal yang hanya berlaku di perangkatmu: nama, lirik, latar bergerak, dan Animasi Natal. Daftar "Yang baru" juga pindah ke sana.',
       'Ada bar visualizer di bawah judul lagu: 32 bar yang bergerak halus mengikuti lagu yang diputar, pas dengan posisinya, di atas daftar lagu berikutnya. Bisa dimatikan per perangkat di Setelan.',
+      'Sinkron BPM sekarang juga menyelaraskan ketukan: lagu berikutnya masuk tepat di ketukan lagu yang sedang diputar, seperti beat sync di aplikasi DJ, bukan hanya menyamakan tempo. Berlaku untuk semua lagu yang BPM-nya terdeteksi, baik saat lagu habis maupun saat menekan Next. Tanda "Beat sync" muncul di samping judul selama lagu itu masuk.',
     ],
   },
   {

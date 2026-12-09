@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"youbejam/internal/bpm"
 )
 
 func TestTempoRatio(t *testing.T) {
@@ -193,5 +195,51 @@ func TestApplyBPM(t *testing.T) {
 	}
 	if !r.dirty["current"] || !r.dirty["queue"] {
 		t.Errorf("dirty=%v", r.dirty)
+	}
+}
+
+func TestBeatSeek(t *testing.T) {
+	grid := func(b, phase float64) bpm.Grid { return bpm.Grid{BPM: b, Exact: b, Phase: phase} }
+	// the next outgoing beat (every 0.5 s from 0.1) comes at 100.6, 0.3 s from now
+	got := beatSeek(grid(120, 0.1), grid(120, 0.2), 100.3, 1, 1)
+	if math.Abs(got-0.4) > 1e-9 {
+		t.Fatalf("same tempo: start %.4f, want 0.4000", got)
+	}
+	// whatever the tempos and speeds, the incoming track is on one of its own
+	// beats when the outgoing beat arrives, and never skips more than one beat
+	for _, c := range []struct{ ob, ib, op, os, is float64 }{
+		{120, 128, 187.31, 1, 120.0 / 128},
+		{126, 100, 20.0, 1, 1.26},
+		{100, 150, 301.77, 0.97, 2.0 / 3},
+		{90, 90, 0.2, 1, 1},
+	} {
+		og, ig := grid(c.ob, 0.173), grid(c.ib, 0.311)
+		start := beatSeek(og, ig, c.op, c.os, c.is)
+		to, ti := 60/c.ob, 60/c.ib
+		d := (og.Phase + math.Ceil((c.op-og.Phase)/to)*to - c.op) / c.os
+		if start < 0 || start >= ti {
+			t.Errorf("%+v: start %.3f outside one beat (%.3f)", c, start, ti)
+		}
+		if beat := (start + c.is*d - ig.Phase) / ti; math.Abs(beat-math.Round(beat)) > 1e-6 {
+			t.Errorf("%+v: lands %.4f beats off the grid", c, beat-math.Round(beat))
+		}
+	}
+}
+
+func TestBeatOffset(t *testing.T) {
+	grid := func(b, phase float64) bpm.Grid { return bpm.Grid{BPM: b, Exact: b, Phase: phase} }
+	og, ig := grid(131, 0.31), grid(131, 0.05)
+	// beats together: both decks a whole number of beats from their grids
+	if o := beatOffset(og, ig, 100.0+og.Phase, 40.0+ig.Phase); math.Abs(o) > 0.05 {
+		t.Errorf("a beat apart by %.3f s was read as %.3f", 60/131.0, o)
+	}
+	to := 60 / 131.0
+	out := og.Phase + 77*to
+	// the incoming beat falls 40 ms after the outgoing one
+	if o := beatOffset(og, ig, out, ig.Phase+12*to-0.040); math.Abs(o-0.040) > 1e-6 {
+		t.Errorf("late by 40 ms read as %.4f", o)
+	}
+	if o := beatOffset(og, ig, out, ig.Phase+12*to+0.025); math.Abs(o+0.025) > 1e-6 {
+		t.Errorf("early by 25 ms read as %.4f", o)
 	}
 }

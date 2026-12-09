@@ -380,6 +380,13 @@ func (m *MPV) Seek(pos float64) error {
 	return err
 }
 
+// SeekExact seeks to pos with a sample-accurate (hr) seek, which beat sync needs:
+// a plain seek may land on the nearest packet, tens of ms away.
+func (m *MPV) SeekExact(pos float64) error {
+	_, err := m.Command("seek", pos, "absolute+exact")
+	return err
+}
+
 func (m *MPV) Stop() error {
 	_, err := m.Command("stop")
 	return err
