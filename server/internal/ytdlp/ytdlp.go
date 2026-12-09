@@ -464,6 +464,11 @@ func (c *Client) AudioStream(ctx context.Context, id string) (io.ReadCloser, err
 	}
 	cmd := exec.CommandContext(ctx, c.Path, "--no-warnings", "--ignore-config", "--no-playlist", "--quiet",
 		"-f", "ba/b", "-o", "-", "https://www.youtube.com/watch?v="+id)
+	return startStream(cmd)
+}
+
+// startStream starts cmd with its stdout as the stream.
+func startStream(cmd *exec.Cmd) (*audioStream, error) {
 	stderr := &bytes.Buffer{}
 	cmd.Stderr = stderr
 	out, err := cmd.StdoutPipe()
@@ -481,13 +486,23 @@ type audioStream struct {
 	cmd    *exec.Cmd
 	stderr *bytes.Buffer
 	once   sync.Once
+	werr   error // what wait got, set inside once
+}
+
+// wait reaps yt-dlp exactly once. Read (at EOF) and Close often get here at
+// the same moment from different goroutines: closing kills the download, which
+// ends a read blocked on it. exec.Cmd.Wait must never run twice at once: the
+// second call blocks forever, and that froze bpm workers for good.
+func (a *audioStream) wait() error {
+	a.once.Do(func() { a.werr = a.cmd.Wait() })
+	return a.werr
 }
 
 func (a *audioStream) Read(p []byte) (int, error) {
 	n, err := a.r.Read(p)
 	if err == io.EOF {
 		// distinguish a finished download from a failed one
-		if werr := a.cmd.Wait(); werr != nil {
+		if werr := a.wait(); werr != nil {
 			msg := strings.TrimSpace(a.stderr.String())
 			if i := strings.LastIndex(msg, "ERROR:"); i >= 0 {
 				msg = strings.TrimSpace(msg[i+6:])
@@ -495,19 +510,16 @@ func (a *audioStream) Read(p []byte) (int, error) {
 			if msg == "" {
 				msg = werr.Error()
 			}
-			a.once.Do(func() {})
 			return n, errors.New(msg)
 		}
-		a.once.Do(func() {})
 	}
 	return n, err
 }
 
+// Close stops the download. Killing a process that already ended is harmless.
 func (a *audioStream) Close() error {
-	a.once.Do(func() {
-		_ = a.cmd.Process.Kill()
-		_ = a.cmd.Wait()
-	})
+	_ = a.cmd.Process.Kill()
+	_ = a.wait()
 	return nil
 }
 

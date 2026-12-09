@@ -2,10 +2,13 @@ package ytdlp
 
 import (
 	"context"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseVideoID(t *testing.T) {
@@ -181,5 +184,46 @@ printf '{"entries":[{"id":"aaaaaaaaaaa","title":"A"},{"id":"UCchannelxxxxxxxxxxx
 	}
 	if !strings.Contains(lines[1], "--playlist-items 4-7") || !strings.HasSuffix(lines[1], "ytsearch7:dewa 19") {
 		t.Errorf("second page args: %q", lines[1])
+	}
+}
+
+// TestAudioStreamCloseWhileReading closes a stream while another goroutine is
+// blocked reading it, which is what bpm does when it has heard enough (ffmpeg
+// copies the stream into its stdin). The kill ends the read with EOF, so Read
+// and Close both reap the process at about the same time; exec.Cmd.Wait run
+// twice at once blocks one caller forever, which used to freeze a bpm worker
+// for good.
+func TestAudioStreamCloseWhileReading(t *testing.T) {
+	sleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip("sleep not installed")
+	}
+	for i := range 200 {
+		ctx, cancel := context.WithCancel(context.Background())
+		s, err := startStream(exec.CommandContext(ctx, sleep, "10"))
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		read := make(chan struct{})
+		go func() {
+			defer close(read)
+			_, _ = io.Copy(io.Discard, s)
+		}()
+		time.Sleep(time.Millisecond) // let the reader block on the pipe
+		closed := make(chan struct{})
+		go func() {
+			defer close(closed)
+			_ = s.Close()
+		}()
+		for _, c := range []chan struct{}{read, closed} {
+			select {
+			case <-c:
+			case <-time.After(5 * time.Second):
+				cancel()
+				t.Fatalf("round %d: Read or Close never returned", i)
+			}
+		}
+		cancel()
 	}
 }
