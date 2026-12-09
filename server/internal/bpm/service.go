@@ -133,26 +133,43 @@ func (s *Service) detect(videoID string, duration float64) (Grid, error) {
 		return Grid{}, fmt.Errorf("audio: %w", err)
 	}
 	defer rc.Close()
-	// skip the first bars when the track is long enough to afford it
-	start := 0.0
-	if duration >= 180 {
-		start = 20
-	} else if duration >= 100 {
-		start = 10
-	}
+	start := startFor(duration)
 	x, err := decode(ctx, s.ffmpeg, rc, start)
 	if err != nil {
 		return Grid{}, err
 	}
+	g, b, conf := analyze(x, start)
+	if g.BPM == 0 {
+		s.log.Info("bpm not confident", "video", videoID, "bpm", math.Round(b*10)/10, "conf", math.Round(conf*1000)/1000)
+	}
+	return g, nil
+}
+
+// startFor is where the analysed slice begins: the first bars are skipped
+// when the track is long enough to afford it.
+func startFor(duration float64) float64 {
+	switch {
+	case duration >= 180:
+		return 20
+	case duration >= 100:
+		return 10
+	}
+	return 0
+}
+
+// analyze is the part of detect after decoding, shared with the evaluation
+// (eval_test.go): x is the slice that began start seconds into the track.
+// The Grid is zero when the tempo is not confident; bpm and conf are the
+// estimate either way.
+func analyze(x []float32, start float64) (g Grid, bpm, conf float64) {
 	b, conf := Estimate(x)
 	if conf < MinConfidence {
-		s.log.Info("bpm not confident", "video", videoID, "bpm", math.Round(b*10)/10, "conf", math.Round(conf*1000)/1000)
-		return Grid{}, nil
+		return Grid{}, b, conf
 	}
 	// the analysed slice began `start` seconds into the track
 	period := 60 / b
 	phase := math.Mod(start+Phase(x, b), period)
-	return Grid{BPM: math.Round(b*10) / 10, Exact: b, Phase: phase}, nil
+	return Grid{BPM: math.Round(b*10) / 10, Exact: b, Phase: phase}, b, conf
 }
 
 // decode returns mono float samples at SampleRate from the audio in src. It

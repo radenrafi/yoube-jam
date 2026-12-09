@@ -69,7 +69,7 @@ func (a *Analyzer) Levels() [Bands]float64 {
 		a.re[i] = a.ring[(a.pos+i)%fftSize] * a.win[i]
 		a.im[i] = 0
 	}
-	fft(a.re[:], a.im[:])
+	FFT(a.re[:], a.im[:])
 	for b := 0; b < Bands; b++ {
 		var sum, peak float64
 		for k := a.lo[b]; k < a.hi[b]; k++ {
@@ -97,8 +97,9 @@ func clamp01(v float64) float64 {
 	return math.Max(0, math.Min(1, v))
 }
 
-// fft is an in-place iterative radix-2 transform; len(re) must be a power of 2.
-func fft(re, im []float64) {
+// FFT is an in-place iterative radix-2 transform; len(re) must be a power of 2.
+// Shared with bpm (spectral flux).
+func FFT(re, im []float64) {
 	n := len(re)
 	for i, j := 1, 0; i < n; i++ {
 		bit := n >> 1

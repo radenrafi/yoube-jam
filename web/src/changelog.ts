@@ -16,6 +16,13 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 8,
+    date: '2026-12-09',
+    items: [
+      'Deteksi BPM lebih tepat, terutama untuk punk, ska, metal, dan dangdut yang cepat, dan tidak lagi berhenti diam-diam setelah beberapa lagu. Lebih banyak lagu sekarang dapat BPM, jadi sinkron tempo dan ketukan lebih sering jalan.',
+    ],
+  },
+  {
     id: 7,
     date: '2026-12-07',
     items: [

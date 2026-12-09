@@ -76,7 +76,7 @@ func (s *Spectrum) Bars(dst *[SpectrumBars]float32) {
 		s.re[i] = s.ring[(s.pos+i)%SpectrumWindow] * s.win[i]
 		s.im[i] = 0
 	}
-	fft(s.re[:], s.im[:])
+	FFT(s.re[:], s.im[:])
 	for k := range s.mag {
 		s.mag[k] = math.Hypot(s.re[k], s.im[k]) / (SpectrumWindow / 4) // a full-scale sine reads 1
 	}

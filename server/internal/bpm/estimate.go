@@ -1,11 +1,14 @@
 // Package bpm detects the tempo of a track by decoding a slice of its audio
-// with ffmpeg, building a multi-band onset signal and letting short windows
-// of it vote on the tempo.
+// with ffmpeg, building a spectral-flux onset signal and letting short windows
+// of it vote on the tempo. testdata/eval.tsv + eval_test.go measure it on real
+// songs: run that before and after any change here.
 package bpm
 
 import (
 	"math"
 	"sort"
+
+	"youbejam/internal/viz"
 )
 
 const (
@@ -27,6 +30,11 @@ const (
 
 	refineBeats = 12 // beat lengths used to pin the final tempo down
 
+	fluxN     = 1024   // FFT size of the spectral flux (~93 ms)
+	fluxBands = 24     // log-spaced bands between fluxLo and fluxHi
+	fluxLo    = 30.0   // Hz
+	fluxHi    = 5000.0 // Hz
+
 	// MinConfidence is the lowest Estimate confidence (share of agreeing
 	// windows) worth trusting.
 	MinConfidence = 0.5
@@ -37,8 +45,10 @@ const (
 // A steady beat gives ~1 even when it is buried in pads and builds; noise
 // gives windows that scatter (<= ~0.3). Absolute autocorrelation strength was
 // tried first and read dense electronic music as "no beat".
+// The onsets are spectral flux (fluxEnvelope): the 3-band energy envelope it
+// replaced missed the beat of dense, distorted rock.
 func Estimate(x []float32) (bpm, conf float64) {
-	env := envelope(x)
+	env := fluxEnvelope(x)
 	if len(env) < 4*SampleRate/hop {
 		return 0, 0
 	}
@@ -137,8 +147,12 @@ func refine(env []float64, t float64) float64 {
 }
 
 // bestTempo is the tempo (unfolded) whose beat period the envelope repeats
-// at, scoring the lag and its 2x and 3x multiples, with a gentle prior
-// towards 120 BPM. 0 when the envelope has no structure.
+// at, scoring the lag and its 2x and 3x multiples, times the envelope's
+// Fourier magnitude at the tempo, with a gentle prior towards 120 BPM. 0 when
+// the envelope has no structure. The autocorrelation alone also peaks at 1.5
+// beats when every eighth note is played (punk, metal), and the prior then
+// picked 2/3 of the tempo (185 read as 123); the Fourier term has no energy
+// there, only at the tempo and its multiples.
 func bestTempo(env []float64) float64 {
 	fps := float64(SampleRate) / hop
 	maxLag := int(math.Ceil(fps*60/minBPM*3)) + 2
@@ -162,7 +176,7 @@ func bestTempo(env []float64) float64 {
 			continue
 		}
 		o := math.Log2(b / prior)
-		if score := math.Max(s/wsum, 0) * math.Exp(-0.5*o*o/(priorSd*priorSd)); score > best {
+		if score := math.Max(s/wsum, 0) * fourier(env, fps, b/60) * math.Exp(-0.5*o*o/(priorSd*priorSd)); score > best {
 			best, bestBPM = score, b
 		}
 	}
@@ -183,9 +197,10 @@ func Fold(b float64) float64 {
 	return b
 }
 
-// envelope is the onset signal fed to the tempo search: onsetEnvelope of
-// three bands (kick/bass, mids, highs), each scaled to unit spread and summed.
-// One full-band signal lets sustained pads and risers drown the kick.
+// envelope is the onset signal Phase lines the beat grid up with:
+// onsetEnvelope of three bands (kick/bass, mids, highs), each scaled to unit
+// spread and summed. The tempo search moved to fluxEnvelope; Phase stays on
+// this one until beat sync can be measured on real songs too.
 func envelope(x []float32) []float64 {
 	low := lowpass(x, 150)
 	lowMid := lowpass(x, 1000)
@@ -210,6 +225,60 @@ func envelope(x []float32) []float64 {
 		}
 	}
 	return out
+}
+
+// fluxEnvelope is the onset signal the tempo search runs on: spectral flux,
+// the summed rise of log magnitude in fluxBands log-spaced bands, one frame
+// per hop centred on it, with a ~1 s local mean removed (as onsetEnvelope).
+func fluxEnvelope(x []float32) []float64 {
+	nf := len(x) / hop
+	if nf < 2 {
+		return nil
+	}
+	win := make([]float64, fluxN)
+	for i := range win {
+		win[i] = 0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/fluxN)
+	}
+	edges := make([]int, fluxBands+1) // band edges in FFT bins
+	for b := range edges {
+		f := fluxLo * math.Pow(fluxHi/fluxLo, float64(b)/fluxBands)
+		edges[b] = int(math.Round(f * fluxN / SampleRate))
+		if b > 0 && edges[b] <= edges[b-1] {
+			edges[b] = edges[b-1] + 1
+		}
+	}
+	re := make([]float64, fluxN)
+	im := make([]float64, fluxN)
+	prev := make([]float64, fluxBands)
+	cur := make([]float64, fluxBands)
+	o := make([]float64, nf)
+	for i := range nf {
+		c := i*hop + hop/2
+		for k := range re {
+			v := 0.0
+			if j := c - fluxN/2 + k; j >= 0 && j < len(x) {
+				v = float64(x[j]) * win[k]
+			}
+			re[k], im[k] = v, 0
+		}
+		viz.FFT(re, im)
+		for b := range cur {
+			var s float64
+			for k := edges[b]; k < edges[b+1]; k++ {
+				s += math.Hypot(re[k], im[k])
+			}
+			cur[b] = math.Log10(1 + s)
+		}
+		if i > 0 {
+			for b := range cur {
+				if d := cur[b] - prev[b]; d > 0 {
+					o[i] += d
+				}
+			}
+		}
+		prev, cur = cur, prev
+	}
+	return demean(o)
 }
 
 // lowpass is a one-pole low-pass filter with cutoff fc (Hz).
@@ -257,9 +326,13 @@ func onsetEnvelope(x []float32) []float64 {
 			o[i] = d
 		}
 	}
-	// subtract a trailing mean (~1 s) so loud passages don't dominate
+	return demean(o)
+}
+
+// demean subtracts a trailing mean (~1 s) so loud passages don't dominate.
+func demean(o []float64) []float64 {
 	const w = 43
-	out := make([]float64, nf)
+	out := make([]float64, len(o))
 	var run float64
 	for i := range o {
 		run += o[i]
@@ -290,6 +363,21 @@ func autocorr(x []float64, maxLag int) []float64 {
 		ac[l] = s / zero * float64(len(x)) / float64(len(x)-l)
 	}
 	return ac
+}
+
+// fourier is the magnitude of the envelope's Fourier transform at hz, per
+// frame. The phasor is rotated step by step rather than calling Sincos for
+// every frame; the drift over a window is negligible.
+func fourier(env []float64, fps, hz float64) float64 {
+	sw, cw := math.Sincos(2 * math.Pi * hz / fps)
+	c, sn := 1.0, 0.0
+	var re, im float64
+	for _, v := range env {
+		re += v * c
+		im -= v * sn
+		c, sn = c*cw-sn*sw, sn*cw+c*sw
+	}
+	return math.Hypot(re, im) / float64(len(env))
 }
 
 func interp(a []float64, pos float64) float64 {

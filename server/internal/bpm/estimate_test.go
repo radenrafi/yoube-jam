@@ -92,3 +92,37 @@ func TestPhaseFollowsTheBeat(t *testing.T) {
 		t.Error("no tempo or too little audio must give 0")
 	}
 }
+
+// punkTrack is a fast rock beat: a strum on every eighth note, as loud as the
+// kick/snare on every beat, so the onsets repeat at 1.5 beats as strongly as
+// at one beat.
+func punkTrack(bpm float64, seconds int) []float32 {
+	rng := rand.New(rand.NewSource(3))
+	x := make([]float32, seconds*SampleRate)
+	for i := range x {
+		x[i] = float32(rng.NormFloat64() * 0.01)
+	}
+	period := 60 / bpm * SampleRate
+	for e := 0.0; e*period/2 < float64(len(x)); e++ {
+		at := int(e * period / 2)
+		amp := 0.5
+		if int(e)%2 == 0 {
+			amp = 0.6 // kick or snare on the beat
+		}
+		for j := 0; j < 1200 && at+j < len(x); j++ {
+			x[at+j] += float32(amp * math.Exp(-float64(j)/250) * rng.NormFloat64())
+		}
+	}
+	return x
+}
+
+// Strummed eighth notes once made the autocorrelation peak at 1.5 beats as
+// well, and the prior then chose 2/3 of the tempo (185 read as 123).
+func TestEstimateNotTwoThirds(t *testing.T) {
+	for _, tempo := range []float64{170, 185} {
+		got, conf := Estimate(punkTrack(tempo, 60))
+		if want := Fold(tempo); math.Abs(got-want) > 0.5 {
+			t.Errorf("bpm %v: got %.1f (conf %.2f), want %.1f (an octave of it)", tempo, got, conf, want)
+		}
+	}
+}

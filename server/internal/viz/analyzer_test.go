@@ -81,7 +81,7 @@ func TestFFTMatchesDFT(t *testing.T) {
 		in[i] = math.Sin(float64(i)*0.7) + 0.3*math.Cos(float64(i)*2.1)
 		re[i] = in[i]
 	}
-	fft(re, im)
+	FFT(re, im)
 	for k := 0; k < n; k++ {
 		var wr, wi float64
 		for i, x := range in {

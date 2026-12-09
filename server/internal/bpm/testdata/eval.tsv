@@ -1,0 +1,59 @@
+# Lagu untuk mengukur deteksi BPM (eval_test.go). Kolom dipisah TAB:
+#   videoId  bpm  genre  sumber  judul
+# bpm 0 = belum dilabeli: lagu tetap dihitung untuk "terdeteksi", tidak untuk
+# akurasi. Label = tempo yang terdengar (ketukan kaki), versi video YouTube itu
+# sendiri. Sumber: beatport, radiopromo (database DJ-pool), karaoke
+# (karaoke-version.com, "sama dengan tempo asli"), songbpm (songbpm.com, hasil
+# analisis otomatis Spotify: bisa salah, dicocokkan lewat durasi rilisan),
+# tap (diketuk manual, paling bisa dipercaya).
+# Untuk melabeli: ketuk tempo sepanjang reff, isi bpm, tulis "tap" di sumber.
+JRfuAukYTKg	126	edm	beatport	David Guetta - Titanium ft. Sia
+LvUtS-btnyU	128	edm	beatport	Martin Garrix & Lauv - MAD
+6e1hS_RcGZE	127	edm	beatport	Martin Garrix, DubVision - Starlight (Keep Me Afloat)
+KiIc54yyktw	120	edm	karaoke	HUGEL x Topic x Arash - I Adore You
+8eqcPsA_9sk	125	edm	radiopromo	Sebastian Ingrosso & Alesso - Calling (Lose My Mind)
+B4rQ_CA2Yy0	132	edm	radiopromo	Axwell Λ Ingrosso - Sun Is Shining
+MrBKNx1Nsnw	130	edm	radiopromo	Axwell Λ Ingrosso - Something New
+k85mRPqvMbE	138	edm	radiopromo	Crazy Frog - Axel F
+fmsno9RNCt4	128	edm	songbpm	Axwell Λ Ingrosso - How Do You Feel Right Now
+u1v-TN6j0Rk	138	edm	songbpm	Charlotte de Witte - Overdrive
+LDhnVlxGfPw	0	edm	-	hbrp, Adnan Veron - VOID
+s9L6WThl0Sk	0	edm	-	The Resistance (feat. Theo Nasa)
+OGP499ko5EQ	95	pop	radiopromo	The Chainsmokers - Closer ft. Halsey
+B452TVVco2Q	75	pop	karaoke	Sienna Spiro - Great Expectation
+KNcj_6lvol0	69.5	pop	karaoke	ADÉLA - Ain't In LA
+DLV8FpyxZPQ	135	pop	karaoke	Ashe - Stop The Wedding! (tempo berubah-ubah)
+n2EjeMx4bSg	155	metal	karaoke	I Prevail - Bow Down
+Dhfy9TPga-c	109	metal	songbpm	Behemoth - Bartzabel (video lebih panjang dari rilisan)
+-DuAAmHpGbw	101	metal	songbpm	TOOL - Parabola
+nQNN3RPvtns	0	metal	-	Tool - Pneuma (live, Krakow 2024)
+IS5VS9kZEvk	136	ska	songbpm	Tipe-X - Genit (live in living room) (label dari "Genit - Live", sesi live lain)
+GkM1fsFEaiY	96	ska	songbpm	Tipe-X - Mawar Hitam
+oYY2hwsWN0w	124	ska	songbpm	Tipe-X - Kamu Ngga Sendirian
+69XvqOxyPLU	125	ska	songbpm	Tipe-X - Boy Band (video lebih panjang dari rilisan)
+evh6Q9yIlpg	142	ska	songbpm	Endank Soekamti X Tipe-X - Genit
+14fQ9ky9hjU	146	punk	songbpm	Superman Is Dead - Bulan & Ksatria
+lUY9geM9ZLk	97	punk	songbpm	Superman Is Dead - Sunset di Tanah Anarki
+ZNa1ehyKxzA	185	punk	songbpm	Superman Is Dead - Jika Kami Bersama
+V0hfarYZeMg	155	punk	songbpm	Superman Is Dead - The Opening (Ketika Senja)
+Xxzm7yNFLLc	0	punk	-	Endank Soekamti - Ojo Nesu
+iMVMRFXRER4	140	punk	songbpm	Rebellion Rose - Sehat Selalu Sodaraku (video lebih panjang dari rilisan)
+Hz5l-vCcnMk	170	punk	songbpm	Stand Here Alone - Wanita Masih Banyak
+vaTTpiVkyIE	116	punk	songbpm	Stand Here Alone - JAV
+N2enq-r_OIE	150	punk	songbpm	Stand Here Alone - Hilang Harapan
+CULaC_Pym-U	170	punk	songbpm	Ehlija / Jamet Circle - Semoga Kamu Jelek
+vnYoCjR9ZH4	0	punk	-	EhLija - Birth (cover JKT48)
+__rhZX3DfFQ	0	punk	-	Jamet Circle - Heavy Rotation (cover)
+VcOn0up6-lI	0	akustik	-	Kusuma Wijaya - Restianade (Acoustic Version)
+MCKZw6K8iPI	126	reggae	songbpm	SOULJAH - Bilang I Love You (video 10 menit, rilisan 4 menit)
+xkLcESP4a_0	160	dangdut	songbpm	QG - Kalau Ada Pasti Bisa ft Club Dangdut Racun (songbpm: kredit Qorygore)
+HR_MNqooInY	0	dj	-	DJ Jealousy - Pemandu Karaoke Sedih JJ Remix
+SNaKnSCF2eI	0	dj	-	Million Stars Breakbeat Stadium
+Ww_T0LvY1vI	0	dj	-	Aria Freaks Stadium
+XEYkMaxZmIE	59	hiphop	songbpm	Saykoji - Online (label dari versi album, video TV version)
+4pBGAzaBxwQ	0	lain	-	DNA ft Qorygore - Cowok Red Flag
+AybX-OtH4t4	145	lain	songbpm	Qorygore - The Beast
+ti8RaKiJiIQ	0	lain	-	QG - Who I Am
+TPOGwP9AQGI	0	lain	-	QG - We're Going Crazy ft Matthew Sayersz
+RqGEzJR5az4	143	lain	songbpm	K3BI - Allo
+8i8aCZYnlxE	0	lain	-	Bayu Skak WTB - Mangan Pecel
