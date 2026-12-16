@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { listening, localVolume, videoPlayable } from '../composables/listen'
+import { audioLoading, listening, localVolume } from '../composables/listen'
 import { useRoom } from '../stores/room'
 import Icon from './Icon.vue'
 
@@ -8,7 +8,9 @@ import Icon from './Icon.vue'
 defineProps<{ compact?: boolean }>()
 
 const room = useRoom()
-const show = computed(() => !!room.state?.current && videoPlayable.value)
+// every song can be listened to: when the YouTube IFrame cannot play it, the
+// host sends the audio itself (VideoPane)
+const show = computed(() => !!room.state?.current)
 </script>
 
 <template>
@@ -27,7 +29,7 @@ const show = computed(() => !!room.state?.current && videoPlayable.value)
       @click="listening = !listening"
     >
       <Icon name="headphones" :size="18" />
-      <template v-if="!compact">{{ listening ? 'Mendengar di sini' : 'Dengar di sini' }}</template>
+      <template v-if="!compact">{{ listening ? (audioLoading ? 'Memuat…' : 'Mendengar di sini') : 'Dengar di sini' }}</template>
     </button>
     <input
       v-if="listening"

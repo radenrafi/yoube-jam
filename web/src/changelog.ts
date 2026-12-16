@@ -16,6 +16,13 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 10,
+    date: '2026-12-16',
+    items: [
+      '"Dengar di sini" sekarang bisa untuk semua lagu. Kalau YouTube tidak mau memutar videonya di perangkatmu (embed dimatikan, atau tidak ada akses ke YouTube), host yang mengirim suaranya. Lagu seperti itu butuh beberapa detik untuk dimuat saat pertama diputar.',
+    ],
+  },
+  {
     id: 9,
     date: '2026-12-16',
     items: [
