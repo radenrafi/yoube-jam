@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"youbejam/internal/audio"
+	"youbejam/internal/audiofile"
 	"youbejam/internal/bpm"
 	"youbejam/internal/hub"
 	"youbejam/internal/jumpscare"
@@ -158,6 +159,10 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 			log.Warn("ffmpeg tidak ditemukan, sinkron BPM mati")
 		}
 	}
+
+	// audio files for guests who listen on their own device (any song, even
+	// when YouTube refuses to embed it)
+	audioSvc := audiofile.NewService(ctx, yt.Path, filepath.Join(dataDir, "audio"), log)
 
 	var waveSvc *waveform.Service
 	if waveOn {
@@ -391,6 +396,52 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 			VideoID string `json:"videoId"`
 			URL     string `json:"url"`
 		}{it.VideoID, u})
+	})
+	// The song's audio as a file, for "Dengar di sini" when the YouTube IFrame
+	// can not play it (embedding off, or the device cannot reach YouTube). The
+	// video comes from room state, like lyrics: the client cannot make the host
+	// fetch arbitrary ids. Blocks until the file is ready; Range works (seek).
+	mux.HandleFunc("/api/audio", func(w http.ResponseWriter, r *http.Request) {
+		it, ok := rm.UpcomingItem(r.URL.Query().Get("videoId"))
+		if !ok {
+			http.Error(w, "lagu sudah berganti", http.StatusConflict)
+			return
+		}
+		path, err := audioSvc.Get(r.Context(), it.VideoID, it.Duration)
+		if err != nil {
+			if r.Context().Err() == nil {
+				log.Warn("audio", "id", it.VideoID, "err", err)
+			}
+			http.Error(w, "audio tidak tersedia", http.StatusBadGateway)
+			return
+		}
+		// the next song is likely wanted soon: have it ready
+		if nx, ok := rm.NextItem(); ok && nx.VideoID != it.VideoID {
+			audioSvc.Prefetch(nx.VideoID, nx.Duration)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			http.Error(w, "audio tidak tersedia", http.StatusBadGateway)
+			return
+		}
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil {
+			http.Error(w, "audio tidak tersedia", http.StatusBadGateway)
+			return
+		}
+		ct := "audio/mp4"
+		switch filepath.Ext(path) {
+		case ".webm":
+			ct = "audio/webm"
+		case ".opus", ".ogg":
+			ct = "audio/ogg"
+		case ".mp3":
+			ct = "audio/mpeg"
+		}
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Cache-Control", "private, max-age=600")
+		http.ServeContent(w, r, "", fi.ModTime(), f)
 	})
 	// Loudness shape for the seek bar, of the playing song or the next one
 	// (fetched early). The video comes from room state, like lyrics.

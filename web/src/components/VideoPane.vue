@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // Shows the current video in a YouTube IFrame, kept in sync with the host's
-// mpv clock. Muted by default; "Dengar di sini" plays sound on this device.
+// mpv clock. Muted by default; "Dengar di sini" plays sound on this device: from
+// the IFrame, or, when YouTube cannot play the song here, from the audio file
+// the host serves (/api/audio).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoom } from '../stores/room'
-import { listening, localVolume, videoPlayable } from '../composables/listen'
+import { audioLoading, listening, localVolume } from '../composables/listen'
 import { loadYouTube } from '../sync/youtube'
 import { fetchVideoUrl } from '../api/videourl'
 import Icon from './Icon.vue'
@@ -27,8 +29,79 @@ const current = computed(() => room.state?.current ?? null)
 const status = computed(() => room.state?.status ?? 'idle')
 const useStream = computed(() => embedError.value && !!streamUrl.value)
 const showFallback = computed(() => !current.value || apiError.value || (embedError.value && !streamUrl.value))
-// the stream is video-only (no audio track), so "Dengar di sini" has nothing to unmute there
-watch([showFallback, useStream], ([f, s]) => (videoPlayable.value = !f && !s), { immediate: true })
+
+// --- sound from the host's audio file, when the IFrame can't give it ---
+// (embedding off, YouTube unreachable). The video stream above has no audio
+// track, so this element is the only sound on such a song.
+const audio = new Audio()
+audio.preload = 'auto'
+let audioVid = ''
+let audioSeekUntil = 0
+let audioFails = 0
+let audioRetry: number | undefined
+const wantAudio = computed(() => listening.value && !!current.value && (embedError.value || apiError.value))
+
+function stopAudio() {
+  window.clearTimeout(audioRetry)
+  if (audioVid) {
+    audio.pause()
+    audio.removeAttribute('src')
+    audio.load()
+    audioVid = ''
+  }
+  audioLoading.value = false
+}
+
+function syncAudio() {
+  if (!wantAudio.value) {
+    audioFails = 0
+    stopAudio()
+    return
+  }
+  const vid = current.value!.videoId
+  if (vid !== audioVid) {
+    // a new song (or a retry): the host may still be downloading it, the request waits
+    window.clearTimeout(audioRetry)
+    audioVid = vid
+    audioLoading.value = true
+    audio.src = `/api/audio?videoId=${encodeURIComponent(vid)}`
+    audio.play().catch(() => {})
+    return
+  }
+  if (audio.readyState < 1) return // metadata not here yet; loadedmetadata continues
+  audio.volume = Math.min(1, Math.max(0, localVolume.value / 100))
+  const shouldPlay = status.value === 'playing'
+  if (shouldPlay && audio.paused) audio.play().catch(() => {})
+  if (!shouldPlay && !audio.paused) audio.pause()
+  const rate = room.state?.clock.rate || 1
+  if (audio.playbackRate !== rate) audio.playbackRate = rate
+  if (Date.now() < audioSeekUntil || audio.seeking) return
+  const drift = audio.currentTime - expected()
+  if (Math.abs(drift) > (shouldPlay ? 0.5 : 0.3)) {
+    audio.currentTime = expected()
+    audioSeekUntil = Date.now() + 1200
+  }
+}
+
+audio.addEventListener('loadedmetadata', () => {
+  audioFails = 0
+  audio.currentTime = expected()
+  audioSeekUntil = Date.now() + 1200
+  syncAudio()
+})
+audio.addEventListener('canplay', () => (audioLoading.value = false))
+audio.addEventListener('error', () => {
+  if (!audioVid) return // we just cleared it
+  // the song changed under the request, or the host could not fetch it: try again a few times
+  audioVid = ''
+  if (++audioFails > 3) {
+    audioLoading.value = false
+    room.toast('Audio tidak bisa dimuat di perangkat ini', 'error')
+    return
+  }
+  audioRetry = window.setTimeout(syncAudio, 2500)
+})
+watch([wantAudio, () => current.value?.videoId], syncAudio, { flush: 'sync' })
 
 function expected() {
   return room.positionAt(Date.now())
@@ -188,20 +261,30 @@ onMounted(async () => {
   } catch {
     apiError.value = true
   }
-  timer = window.setInterval(sync, 1000)
+  timer = window.setInterval(() => {
+    sync()
+    syncAudio()
+  }, 1000)
 })
 
 onBeforeUnmount(() => {
   window.clearInterval(timer)
+  stopAudio()
   streamAbort?.abort()
   player?.destroy()
 })
 
 watch(
   () => [current.value?.videoId, status.value, room.state?.clock.at],
-  () => sync(),
+  () => {
+    sync()
+    syncAudio()
+  },
 )
-watch([listening, localVolume], applyAudio)
+watch([listening, localVolume], () => {
+  applyAudio()
+  syncAudio()
+})
 </script>
 
 <template>

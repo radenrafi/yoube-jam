@@ -4,5 +4,5 @@ import { ref } from 'vue'
 // ListenControl (the button in the player stage).
 export const listening = ref(false)
 export const localVolume = ref(80)
-/** False when the video can't play on this device (no API / not embeddable). */
-export const videoPlayable = ref(false)
+/** True while this device waits for the host's audio file (the IFrame can't play the song). */
+export const audioLoading = ref(false)
