@@ -16,6 +16,13 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 9,
+    date: '2026-12-16',
+    items: [
+      'DJ EQ sekarang memakai slider, bukan knob: geser ke kiri untuk memotong, ke kanan untuk menambah, 0 dB di tengah. Ketuk dua kali untuk kembali ke 0, dan tombol Kill di sebelahnya mematikan satu band.',
+    ],
+  },
+  {
     id: 8,
     date: '2026-12-09',
     items: [
