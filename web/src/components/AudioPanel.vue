@@ -4,7 +4,7 @@ import type { Commands } from '../api/protocol'
 import { useMedia } from '../composables/media'
 import { useRoom } from '../stores/room'
 import { fmtFreq, throttle } from '../util'
-import DjKnob from './DjKnob.vue'
+import DjSlider from './DjSlider.vue'
 import EqSlider from './EqSlider.vue'
 import Icon from './Icon.vue'
 import Toggle from './Toggle.vue'
@@ -54,7 +54,7 @@ function resetBands() {
   bandsHeldUntil = Date.now() + 1500
   room.send('eq.bands', { bands: flat })
 }
-// --- DJ EQ: knobs held locally while touched, server state otherwise ---
+// --- DJ EQ: sliders held locally while touched, server state otherwise ---
 type DJSetting = Commands['dj.set']
 const dj = computed(() => room.state?.dj)
 const canDj = computed(() => room.can('eq') && !!dj.value?.available)
@@ -73,16 +73,17 @@ const djShown = computed<DJSetting>(() => {
     }
   )
 })
+// the split points of the isolator (server: djeq.go, acrossover 250 / 2500 Hz)
 const djBands = [
-  { key: 'low', kill: 'killLow', label: 'Low' },
-  { key: 'mid', kill: 'killMid', label: 'Mid' },
-  { key: 'high', kill: 'killHigh', label: 'High' },
+  { key: 'low', kill: 'killLow', label: 'Low', hint: 'Bass · di bawah 250 Hz' },
+  { key: 'mid', kill: 'killMid', label: 'Mid', hint: 'Vokal · 250 Hz–2,5 kHz' },
+  { key: 'high', kill: 'killHigh', label: 'High', hint: 'Treble · di atas 2,5 kHz' },
 ] as const
 const djFlat = computed(() => {
   const d = djShown.value
   return !d.low && !d.mid && !d.high && !d.killLow && !d.killMid && !d.killHigh
 })
-// one throttle for knobs and kills: a trailing send always carries the latest
+// one throttle for sliders and kills: a trailing send always carries the latest
 const sendDj = throttle((d: DJSetting) => room.send('dj.set', d), 100)
 function onDj(patch: Partial<DJSetting>) {
   const next = { ...djShown.value, ...patch }
@@ -184,8 +185,8 @@ const fmtGain = (g: number) => (g > 0 ? '+' : '') + g.toFixed(Math.abs(g) < 10 ?
           </button>
         </div>
       </div>
-      <div class="grid grid-cols-3 justify-items-center">
-        <DjKnob
+      <div class="space-y-4">
+        <DjSlider
           v-for="b in djBands"
           :key="b.key"
           :value="djShown[b.key]"
@@ -194,13 +195,14 @@ const fmtGain = (g: number) => (g > 0 ? '+' : '') + g.toFixed(Math.abs(g) < 10 ?
           :killed="djShown[b.kill]"
           :disabled="!canDj"
           :label="b.label"
+          :hint="b.hint"
           @input="(v) => onDj({ [b.key]: v })"
           @kill="(on) => onDj({ [b.kill]: on })"
         />
       </div>
       <p class="px-1 text-[13px] leading-relaxed text-muted">
-        Hanya musik, langsung terdengar tanpa jeda dan tetap untuk lagu berikutnya. Seret knob ke atas atau bawah,
-        ketuk dua kali untuk kembali ke 0. Kill mematikan satu band.
+        Hanya musik, langsung terdengar tanpa jeda dan tetap untuk lagu berikutnya. Geser ke kiri untuk memotong, ke
+        kanan untuk menambah, ketuk dua kali untuk kembali ke 0. Kill mematikan satu band.
       </p>
     </section>
 

@@ -246,6 +246,110 @@ input[type="range"].slider::-moz-range-thumb {
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
 }
 
+/* DJ EQ band (DjSlider.vue). One coordinate system: .djs-track is inset by half
+   a thumb on both sides, so a percentage inside it is where the thumb CENTRE
+   sits, and the fill, the 0 dB tick, the thumb and the scale all line up. The
+   44px tall box is the touch target; a vertical swipe on it still scrolls. */
+.djs-wrap {
+  --thumb: 24px;
+  --bar: 6px;
+}
+.djs {
+  position: relative;
+  height: 44px;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 12px;
+  outline: none;
+}
+.djs[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+.djs-track {
+  position: absolute;
+  inset: 0 calc(var(--thumb) / 2);
+}
+.djs-rail {
+  position: absolute;
+  inset: calc(50% - var(--bar) / 2) 0 auto;
+  height: var(--bar);
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+}
+.djs-zero {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: calc(var(--bar) + 12px);
+  transform: translate(-50%, -50%);
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.42);
+}
+.djs-fill {
+  position: absolute;
+  inset: calc(50% - var(--bar) / 2) auto auto 0;
+  height: var(--bar);
+  border-radius: 99px;
+  background: var(--accent);
+}
+.djs-thumb {
+  position: absolute;
+  top: 50%;
+  width: var(--thumb);
+  height: var(--thumb);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.35),
+    inset 0 -1px 1px rgb(0 0 0 / 0.08);
+  transition: transform 0.25s var(--ease-drop);
+}
+/* a thumb that is not under a finger glides to a value that came from elsewhere (keys, another device) */
+.djs-idle .djs-fill,
+.djs-idle .djs-thumb {
+  transition:
+    left 0.16s var(--ease-glass),
+    width 0.16s var(--ease-glass),
+    transform 0.25s var(--ease-drop);
+}
+.djs-drag .djs-thumb {
+  transform: translate(-50%, -50%) scale(1.18);
+}
+.djs:focus-visible .djs-thumb {
+  outline: 2px solid rgb(255 255 255 / 0.9);
+  outline-offset: 3px;
+}
+.djs-killed .djs-fill,
+.djs-killed .djs-thumb {
+  opacity: 0.4;
+}
+.djs-scale {
+  position: relative;
+  height: 14px;
+  margin: -2px calc(var(--thumb) / 2) 0;
+  font-size: 11px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+.djs-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .djs-idle .djs-fill,
+  .djs-idle .djs-thumb,
+  .djs-thumb {
+    transition: none;
+  }
+}
+
 /* Waveform seek: the canvas below is the visible bar. A 1px thumb makes a click
    land exactly where the pointer is. */
 input[type="range"].wave-input {
