@@ -16,6 +16,21 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 13,
+    date: '2026-12-28',
+    items: [
+      'Kalau YouTube membatasi internet host, antrean sekarang ditahan dan dilanjutkan otomatis, tidak lagi habis dilewati satu per satu. Pesan di atas halaman menunjukkan jam percobaan berikutnya.',
+      'BPM di daftar antrean sekarang baru muncul saat lagunya mendapat giliran berikutnya, karena host tidak lagi mengunduh semua lagu di antrean sekaligus.',
+    ],
+  },
+  {
+    id: 12,
+    date: '2026-12-28',
+    items: [
+      'Lagu jauh lebih jarang gagal diputar dan dilewati. Kalau YouTube menolak lagunya, host mengunduh suaranya dulu lalu memutarnya dari situ, jadi kadang ada jeda beberapa detik sebelum lagu mulai.',
+    ],
+  },
+  {
     id: 11,
     date: '2026-12-28',
     items: [

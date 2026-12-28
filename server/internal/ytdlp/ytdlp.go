@@ -7,13 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/url"
 	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"youbejam/internal/ytgate"
 )
 
 type Video struct {
@@ -33,6 +34,7 @@ type Video struct {
 type Client struct {
 	Path      string
 	JSRuntime string
+	Gate      *ytgate.Gate // nil = never paused
 
 	mu       sync.Mutex
 	cache    map[string]cacheEntry
@@ -184,6 +186,15 @@ func (c *Client) run(ctx context.Context, args ...string) ([]byte, error) {
 // that ffmpeg/mpv will open must be resolved without it (JS-derived URLs give
 // HTTP 403 there).
 func (c *Client) runJS(ctx context.Context, js bool, args ...string) ([]byte, error) {
+	var out []byte
+	err := c.Gate.Do(func(extra []string) (err error) {
+		out, err = c.exec(ctx, js, append(extra, args...))
+		return err
+	})
+	return out, err
+}
+
+func (c *Client) exec(ctx context.Context, js bool, args []string) ([]byte, error) {
 	base := []string{"--no-warnings", "--ignore-config"}
 	if js && c.JSRuntime != "" {
 		base = append(base, "--js-runtimes", c.JSRuntime)
@@ -453,75 +464,6 @@ func (c *Client) Lookup(ctx context.Context, id string) (Video, error) {
 		v.Duration = 0
 	}
 	return v, nil
-}
-
-// AudioStream starts yt-dlp downloading the best audio stream of a video to a
-// pipe. Going through yt-dlp (rather than handing its URL to ffmpeg) keeps the
-// headers some YouTube clients demand; a bare URL gives ffmpeg HTTP 403. No JS
-// runtime, like playback. Close stops the download.
-func (c *Client) AudioStream(ctx context.Context, id string) (io.ReadCloser, error) {
-	if !idRe.MatchString(id) {
-		return nil, errors.New("id video tidak valid")
-	}
-	cmd := exec.CommandContext(ctx, c.Path, "--no-warnings", "--ignore-config", "--no-playlist", "--quiet",
-		"-f", "ba/b", "-o", "-", "https://www.youtube.com/watch?v="+id)
-	return startStream(cmd)
-}
-
-// startStream starts cmd with its stdout as the stream.
-func startStream(cmd *exec.Cmd) (*audioStream, error) {
-	stderr := &bytes.Buffer{}
-	cmd.Stderr = stderr
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	return &audioStream{r: out, cmd: cmd, stderr: stderr}, nil
-}
-
-type audioStream struct {
-	r      io.Reader
-	cmd    *exec.Cmd
-	stderr *bytes.Buffer
-	once   sync.Once
-	werr   error // what wait got, set inside once
-}
-
-// wait reaps yt-dlp exactly once. Read (at EOF) and Close often get here at
-// the same moment from different goroutines: closing kills the download, which
-// ends a read blocked on it. exec.Cmd.Wait must never run twice at once: the
-// second call blocks forever, and that froze bpm workers for good.
-func (a *audioStream) wait() error {
-	a.once.Do(func() { a.werr = a.cmd.Wait() })
-	return a.werr
-}
-
-func (a *audioStream) Read(p []byte) (int, error) {
-	n, err := a.r.Read(p)
-	if err == io.EOF {
-		// distinguish a finished download from a failed one
-		if werr := a.wait(); werr != nil {
-			msg := strings.TrimSpace(a.stderr.String())
-			if i := strings.LastIndex(msg, "ERROR:"); i >= 0 {
-				msg = strings.TrimSpace(msg[i+6:])
-			}
-			if msg == "" {
-				msg = werr.Error()
-			}
-			return n, errors.New(msg)
-		}
-	}
-	return n, err
-}
-
-// Close stops the download. Killing a process that already ended is harmless.
-func (a *audioStream) Close() error {
-	_ = a.cmd.Process.Kill()
-	_ = a.wait()
-	return nil
 }
 
 const (

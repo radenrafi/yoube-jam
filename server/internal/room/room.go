@@ -46,9 +46,14 @@ type Config struct {
 	DJ    bool
 	Store *store.Store
 	Log   *slog.Logger
-	// RetryLoadOptions are per-file mpv options for a second attempt when a
-	// video fails to load (e.g. a different yt-dlp setup). Empty = no retry.
-	RetryLoadOptions string
+	// Audio holds the songs' audio as files (audiofile.Service): mpv plays the
+	// file instead of the YouTube URL once it is there, and a song that fails
+	// to load is retried from it (see audiofile.go). nil = always the URL,
+	// no retry.
+	Audio AudioFiles
+	// Blocked is when YouTube may be asked again after it refused the host's
+	// address, zero when it may now (ytgate.Gate.Until). nil = never refused.
+	Blocked func() time.Time
 	// Sound downloads (if needed) and plays one soundboard effect on the host;
 	// nil = soundboard off. path is already validated by soundboard.ValidPath.
 	Sound func(ctx context.Context, path string) error
@@ -121,7 +126,14 @@ type Room struct {
 	// grids are the beat grids the BPM service measured, by video id. Memory
 	// only: they are measured again after a restart.
 	grids   map[string]bpm.Grid
-	retried bool // current item already retried with RetryLoadOptions
+	retried bool // current item already retried from its audio file
+	// loadGen counts what was put on to play, so a retry that waited for its
+	// file can tell the room has moved on.
+	loadGen int
+	// held: the current song waits for YouTube to accept the host again
+	held bool
+	// audioWant are the songs last made ready by prepare (current, next).
+	audioWant [2]string
 
 	soundAt  map[string]time.Time // last soundboard press per client
 	lyricsAt map[string]time.Time // last lyrics choice per client
@@ -345,10 +357,6 @@ func (r *Room) Run() {
 	ctx := r.ctx
 	r.restore()
 	r.initAudio()
-	if cur := r.st.Current; cur != nil {
-		r.wantBPM(*cur)
-	}
-	r.wantBPM(r.st.Queue...)
 
 	r.volWorker = audio.NewLatest(ctx, 0, func(level int) {
 		if err := r.cfg.Volume.Set(ctx, level); err != nil {
@@ -426,6 +434,7 @@ func (r *Room) flush() {
 	r.settleVote()
 	r.status() // a passed vote may have changed playback
 	r.updateNextSync()
+	r.prepare()
 	if len(r.dirty) == 0 || r.out == nil {
 		return
 	}
@@ -610,8 +619,11 @@ func (r *Room) playItem(it Item, start float64) error {
 	return r.swapTo(it, start, r.skipFade())
 }
 
-// load (re)loads it on the active deck without any fade.
-func (r *Room) load(it Item, start float64, paused bool, extra string) error {
+// load (re)loads it on the active deck without any fade. src is what mpv
+// opens: r.source(it), or the audio file on a retry.
+func (r *Room) load(it Item, start float64, paused bool, src string) error {
+	r.loadGen++
+	r.held = false
 	d := r.cur()
 	r.tempo = tempo{}
 	r.setSpeed(r.act, 1)
@@ -624,12 +636,12 @@ func (r *Room) load(it Item, start float64, paused bool, extra string) error {
 		return fmt.Errorf("player belum siap: %v", player.ErrNotConnected)
 	}
 	r.showVideo(r.act, false)
-	id, err := d.p.Load(ytURL(it.VideoID), start, paused, extra)
+	id, err := d.p.Load(src, start, paused, "")
 	if err != nil {
 		d.loading = false
 		return fmt.Errorf("player belum siap: %v", err)
 	}
-	d.loaded, d.entryID = true, id
+	d.loaded, d.entryID, d.local = true, id, src != ytURL(it.VideoID)
 	return nil
 }
 
@@ -646,6 +658,7 @@ func (r *Room) advance(dur time.Duration) error {
 		return r.swapTo(it, 0, dur)
 	}
 	r.st.Current = nil
+	r.held = false
 	r.mark("current")
 	r.tempo = tempo{}
 	r.setClock(0)
@@ -817,26 +830,14 @@ func (r *Room) onMpv(i int, ev player.Event) {
 				r.toastAll(err.Error(), "error")
 			}
 		case "error":
-			if cur := r.st.Current; cur != nil && !r.retried && r.cfg.RetryLoadOptions != "" {
-				r.retried = true
-				r.log.Info("load failed, retrying", "video", cur.VideoID, "err", ev.FileError)
-				if err := r.load(*cur, r.st.Clock.Pos, false, r.cfg.RetryLoadOptions); err == nil {
-					return
-				}
+			if cur := r.st.Current; cur != nil && !dk.local && r.blocked() {
+				r.toastAll(r.hold(*cur, r.st.Clock.Pos).Error(), "error")
+				return
 			}
-			title := "video"
-			if r.st.Current != nil {
-				title = r.st.Current.Title
+			if r.retryFromFile(dk, ev.FileError) {
+				return
 			}
-			msg := "Gagal memutar " + title
-			if ev.FileError != "" {
-				msg += ": " + ev.FileError
-			}
-			r.toastAll(msg+". Lanjut ke lagu berikutnya.", "error")
-			dk.loaded = false
-			if err := r.advance(0); err != nil {
-				r.toastAll(err.Error(), "error")
-			}
+			r.loadFailed(ev.FileError)
 		}
 	}
 }
@@ -1749,20 +1750,21 @@ func (r *Room) enqueue(clientID string, items []Item, next bool) bool {
 	}
 	r.st.Queue = insertBatch(r.st.Queue, items, next)
 	r.mark("queue")
-	r.wantBPM(items...)
 	return false
 }
 
 // ---- BPM ----
 
 // wantBPM asks the BPM service for the tempo of items that lack one. The
-// answer comes back through applyBPM on the room goroutine.
+// answer comes back through applyBPM on the room goroutine. The analysis reads
+// the song's audio file, so only prepare asks, for songs that need that file
+// anyway: asking for a whole playlist would download all of it at once.
 func (r *Room) wantBPM(items ...Item) {
 	if r.cfg.BPM == nil {
 		return
 	}
 	for _, it := range items {
-		if _, ok := r.grids[it.VideoID]; (it.BPM > 0 && ok) || it.Duration < minBPMDuration {
+		if _, ok := r.grids[it.VideoID]; (it.BPM > 0 && ok) || it.Duration < minBPMDuration || it.Duration > maxBPMDuration {
 			continue
 		}
 		vid := it.VideoID

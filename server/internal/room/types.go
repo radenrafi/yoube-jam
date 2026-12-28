@@ -129,6 +129,9 @@ type State struct {
 	// Christmas turns on the room-wide Christmas theme (snow, lights,
 	// confetti) on every client; each device can still opt out of the motion.
 	Christmas bool `json:"christmas"`
+	// BlockedUntil is when the host asks YouTube again (unix ms) after YouTube
+	// refused its address; 0 = not refused. Songs without a file wait for it.
+	BlockedUntil int64 `json:"blockedUntil"`
 }
 
 // field returns the top-level state field for a patch key.
@@ -168,6 +171,8 @@ func (s *State) field(k string) any {
 		return s.Vote
 	case "christmas":
 		return s.Christmas
+	case "blockedUntil":
+		return s.BlockedUntil
 	}
 	return nil
 }

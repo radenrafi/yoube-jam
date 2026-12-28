@@ -11,6 +11,8 @@ import { useRoom } from '../stores/room'
 
 const room = useRoom()
 const videoId = computed(() => room.state?.current?.videoId ?? '')
+// flips when YouTube starts or stops refusing the host: ask again for what it could not get
+const blocked = computed(() => !!room.state?.blockedUntil)
 const playing = computed(() => room.state?.status === 'playing')
 
 const BARS = 32
@@ -18,6 +20,7 @@ const MIN_H = 3 // CSS px, an idle bar
 const box = ref<HTMLDivElement>()
 const canvas = ref<HTMLCanvasElement>()
 let spec: Spectrum | null = null
+const ready = ref(false) // spec is there
 let width = 0
 let height = 0
 let raf = 0
@@ -133,23 +136,27 @@ function schedule() {
 }
 
 watch(
-  [videoId, on],
-  async ([id, enabled]) => {
+  [videoId, on, blocked],
+  async ([id, enabled], old) => {
+    if (spec && old && id === old[0] && enabled === old[1]) return // only the pause changed
     spec = null
+    ready.value = false
     schedule()
     if (!id || !enabled) return
     const s = await loadSpectrum(id)
     if (id !== videoId.value) return
     spec = s
+    ready.value = !!s
     schedule()
   },
   { immediate: true },
 )
 // have the next song's bars ready before it starts
 watch(
-  () => [room.state?.queue[0]?.videoId, !!spec, on.value] as const,
-  ([next, ready, enabled]) => {
-    if (enabled && ready && next && room.state?.queue[0]?.duration) void loadSpectrum(next)
+  // separate sources: one getter returning an array would fire on every state patch
+  [() => room.state?.queue[0]?.videoId, ready, on, blocked],
+  ([next, have, enabled]) => {
+    if (enabled && have && next && room.state?.queue[0]?.duration) void loadSpectrum(next)
   },
 )
 // play, pause and seek change what is drawn (a seek while paused stays flat)

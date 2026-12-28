@@ -26,6 +26,7 @@ const (
 	tempoStepEvery  = 100 * time.Millisecond
 	tempoSyncEvery  = 500 * time.Millisecond // clock re-anchor while the speed changes
 	minBPMDuration  = 30                     // seconds; shorter tracks are not analysed
+	maxBPMDuration  = 2 * 60 * 60            // longer ones (mixes) get no audio file and have no one tempo
 	tempoNoopWithin = 0.002
 )
 
@@ -37,6 +38,7 @@ type deck struct {
 	buffering bool           // paused-for-cache
 	paused    bool           // mpv "pause" property
 	entryID   int64          // mpv playlist entry of its file
+	local     bool           // its file is the downloaded audio, not the YouTube URL
 	speed     float64        // mpv playback speed last set (1 = normal)
 	dj        player.DJGains // DJ EQ filter gains in effect (zero = fresh filter graph)
 	djRetry   time.Time      // no DJ EQ retry before this (graph not built yet)
@@ -319,7 +321,8 @@ func (r *Room) endFade(restore bool) {
 // crossfaded; a matching preload is reused either way.
 func (r *Room) swapTo(it Item, start float64, dur time.Duration) error {
 	r.retried = false
-	r.wantBPM(it)
+	r.loadGen++
+	r.held = false
 	wantStart := start
 	speed := r.nextTempo // set by autoCrossfade only
 	r.nextTempo = 0
@@ -334,13 +337,16 @@ func (r *Room) swapTo(it Item, start float64, dur time.Duration) error {
 	od, nd := r.decks[old], r.decks[n]
 
 	reuse := r.pre != nil && r.pre.itemID == it.ID && !r.pre.failed && start == 0 && nd.up && nd.loaded
+	if !reuse && r.source(it) == ytURL(it.VideoID) && r.blocked() {
+		return r.hold(it, start)
+	}
 	cross := dur > 0 && od.audible() && nd.up
 	if !reuse && !cross {
 		r.dropPreload()
 		if gain < 1 {
 			r.setGain(r.act, 1)
 		}
-		return r.load(it, start, false, "")
+		return r.load(it, start, false, r.source(it))
 	}
 
 	// a skip (next, play now, queue jump) syncs like the end-of-track fade does
@@ -395,15 +401,16 @@ func (r *Room) swapTo(it Item, start float64, dur time.Duration) error {
 		if beatAt > 0.005 {
 			start = beatAt // a fresh load: the check below fixes what loading costs
 		}
-		id, err := nd.p.Load(ytURL(it.VideoID), start, false, "")
+		src := r.source(it)
+		id, err := nd.p.Load(src, start, false, "")
 		if err != nil {
 			r.stopDeck(n)
 			if gain < 1 {
 				r.setGain(r.act, 1)
 			}
-			return r.load(it, wantStart, false, "")
+			return r.load(it, wantStart, false, src)
 		}
-		nd.entryID = id
+		nd.entryID, nd.local = id, src != ytURL(it.VideoID)
 	}
 
 	if beatAt > 0.005 && start == beatAt {
@@ -467,6 +474,7 @@ func (r *Room) tick() {
 	if r.st.BeatSync && r.fade.out < 0 && !r.tempo.active {
 		r.setBeatSync(false) // the fade and any tempo ramp are over
 	}
+	r.checkBlocked()
 	r.applyDJ() // no-op unless a deck's filter graph was rebuilt
 	r.autoCrossfade()
 }
@@ -542,6 +550,10 @@ func (r *Room) autoCrossfade() {
 }
 
 func (r *Room) preloadNext(it Item) {
+	src := r.source(it)
+	if src == ytURL(it.VideoID) && r.blocked() {
+		return // asked again next tick: the pause may end before the song does
+	}
 	n := 1 - r.act
 	nd := r.decks[n]
 	extra := ""
@@ -549,10 +561,10 @@ func (r *Room) preloadNext(it Item) {
 		extra = "vid=no" // no window until it actually plays
 	}
 	_ = nd.p.SetGain(0)
-	id, err := nd.p.Load(ytURL(it.VideoID), 0, true, extra)
+	id, err := nd.p.Load(src, 0, true, extra)
 	r.pre = &preload{itemID: it.ID, failed: err != nil}
 	if err == nil {
-		nd.entryID = id
+		nd.entryID, nd.local = id, src != ytURL(it.VideoID)
 		nd.loaded, nd.loading, nd.paused = true, true, true
 	}
 }

@@ -235,6 +235,11 @@ const showNewsNotice = computed(
     !newsOpen.value,
 )
 
+// when the host asks YouTube again, on this device's clock
+const blockedClock = computed(() =>
+  new Date(room.state?.blockedUntil ?? 0).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+)
+
 function rename() {
   nameInput.value = room.name
   nameErr.value = ''
@@ -270,6 +275,16 @@ function rename() {
       role="status"
     >
       Terputus dari host, mencoba menyambung lagi…
+    </div>
+    <!-- YouTube refuses the host's address: songs without a file wait -->
+    <div
+      v-else-if="room.state?.blockedUntil && !room.kicked"
+      class="mx-4 mt-3 rounded-[18px] bg-amber-400/15 px-4 py-2.5 text-[13px] leading-snug text-amber-300 shadow-[inset_0_0_0_0.5px_rgb(251_191_36/0.3)] lg:col-[2/-1] lg:row-start-1 lg:mx-0 lg:mb-3 lg:mt-0 xl:mb-4"
+      role="status"
+    >
+      <span class="font-medium">YouTube sedang membatasi internet host.</span>
+      Antrean ditahan dan dicoba lagi otomatis sekitar pukul {{ blockedClock }}. Lagu yang sudah tersimpan di host tetap bisa
+      diputar.
     </div>
     <!-- the host restarted with a newer build while this page stayed open -->
     <div

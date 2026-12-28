@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"youbejam/internal/ytgate"
 )
 
 const (
@@ -119,7 +121,7 @@ func (s *Service) work(videoID string, duration float64, c *call) {
 	defer func() {
 		s.mu.Lock()
 		delete(s.calls, videoID)
-		if c.err != nil && s.ctx.Err() == nil {
+		if c.err != nil && s.ctx.Err() == nil && !errors.Is(c.err, ytgate.ErrBlocked) {
 			s.failed[videoID] = time.Now()
 		}
 		s.mu.Unlock()
@@ -134,7 +136,7 @@ func (s *Service) work(videoID string, duration float64, c *call) {
 	}
 	c.peaks, c.err = s.analyze(videoID, duration)
 	if c.err != nil {
-		s.log.Info("waveform failed", "video", videoID, "err", c.err)
+		s.log.Log(s.ctx, ytgate.Level(c.err), "waveform failed", "video", videoID, "err", c.err)
 		return
 	}
 	if err := s.save(videoID, c.peaks); err != nil {

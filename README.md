@@ -27,16 +27,28 @@ Flag berguna:
 | `-mpv-args` | | argumen mpv tambahan, mis. `"--fs --screen=1"` |
 | `-lyrics` | `true` | ambil lirik dari [LRCLIB](https://lrclib.net) (komunitas, gratis). Host mengirim artis, judul, dan durasi lagu yang sedang diputar ke lrclib.net; `-lyrics=false` untuk mematikan (tombol lirik disembunyikan di web) |
 | `-bpm` | `true` | deteksi BPM tiap lagu (butuh `ffmpeg`) agar crossfade otomatis menyamakan tempo lagu berikutnya, lalu kembali normal; ketukannya juga diselaraskan (beat sync), jadi lagu berikutnya masuk tepat di ketukan (juga saat Next ditekan). Ada tombol "Sinkron BPM" di tab Audio; `-bpm=false` mematikan deteksi |
-| `-waveform` | `true` | bar posisi lagu digambar sebagai waveform dari audio asli (butuh `ffmpeg`); host mengunduh audio lagu yang diputar dan lagu berikutnya sekali, hasilnya disimpan di `<data>/waveform`. `-waveform=false` mematikan (bar jadi garis rata) |
-| `-spectrum` | `true` | bar visualizer di bawah video: host menguraikan audio lagu yang diputar dan lagu berikutnya sekali (butuh `ffmpeg`, unduhan terpisah dari waveform), lalu klien menggambar 32 bar sesuai posisi lagu, jadi tetap pas saat seek dan jeda dan jalan di OS apa pun (tanpa `pw-record`). Hasil disimpan di `<data>/spectrum`. Ada tombol "Bar visualizer" per perangkat di Setelan; `-spectrum=false` mematikan |
+| `-waveform` | `true` | bar posisi lagu digambar sebagai waveform dari audio asli (butuh `ffmpeg`); dibaca dari file audio yang sudah diunduh host, hasilnya disimpan di `<data>/waveform`. `-waveform=false` mematikan (bar jadi garis rata) |
+| `-spectrum` | `true` | bar visualizer di bawah video: host menguraikan audio lagu yang diputar dan lagu berikutnya sekali (butuh `ffmpeg`, dari file audio yang sama dengan waveform), lalu klien menggambar 32 bar sesuai posisi lagu, jadi tetap pas saat seek dan jeda dan jalan di OS apa pun (tanpa `pw-record`). Hasil disimpan di `<data>/spectrum`. Ada tombol "Bar visualizer" per perangkat di Setelan; `-spectrum=false` mematikan |
 | `-feed` | `true` | bagian "Untuk kamu" di tab Beranda: lagu pilihan dari apa yang didengar tiap perangkat. Selera dipelajari di browser (disimpan di perangkat itu saja); server hanya menerima beberapa id lagu dan channel berbobot lalu mengurutkan kandidat dari YouTube Mix lewat yt-dlp, tanpa menyimpan apa pun tentang siapa pun. `-feed=false` mematikan (tab Beranda hilang) |
 | `-viz` | `true` | latar web bergerak mengikuti suara: host menangkap output audionya sendiri (`pw-record`, monitor sink default, hanya saat lagu diputar dan ada klien), menghitung 8 level frekuensi, dan mengirimnya ke klien. Ada tombol "Latar bergerak" per perangkat di tab Audio; `-viz=false` mematikan |
 | `-djeq` | `true` | DJ EQ di tab Audio: slider Low/Mid/High (−26..+6 dB, 0 dB di tengah) + tombol Kill, gaya mixer DJ. Filter ffmpeg di kedua deck mpv, berubah langsung tanpa jeda, hanya memengaruhi musik (bukan suara lain di host). Setelan tetap antar lagu dan disimpan; dikunci bersama EQ. `-djeq=false` mematikan |
 | `-soundboard` | `true` | tab Suara: efek suara dari [myinstants.com](https://www.myinstants.com) (trending + cari) diputar di speaker host lewat `pw-play` (atau `mpv`). Host mengunduh mp3 (maks 2 MB, disimpan di `<data>/sounds`) dan mengirim kata pencarian ke myinstants.com; tidak ada API resmi, jadi bergantung pada HTML situsnya. Host bisa mengunci tombolnya; `-soundboard=false` mematikan (tab disembunyikan) |
+| `-cookies` | | file cookies YouTube (format Netscape), dipakai hanya saat YouTube menolak IP host; lihat [Cookies YouTube](#cookies-youtube) |
 | `-sink` | `@DEFAULT_AUDIO_SINK@` | target `wpctl` untuk volume |
 | `-eq-dir` | `~/.local/share/easyeffects/output` | folder preset EasyEffects |
 | `-data` | `~/.local/share/youbejam` | lokasi `state.json` (antrian disimpan) |
 | `-token` | acak | token host untuk device lain (`/?token=...`) |
+
+## Cookies YouTube
+
+Opsional, untuk saat YouTube menolak IP host ("Sign in to confirm you're not a bot"). Host tetap meminta sebagai tamu; baru setelah ditolak, unduhan lagu dan pencarian memakai cookies selama 30 menit, lalu kembali sebagai tamu. Kalau cookies juga ditolak, antrean ditahan seperti biasa. Cookies butuh Node (`-js-runtime`, sudah default): tanpa itu YouTube tidak memberi format audio ke akun. Tidak ada jaminan cookies selalu berhasil.
+
+**Akun yang dipakai dengan yt-dlp bisa dibatasi atau di-ban, sementara atau permanen. Pakai akun cadangan.** Isi file ini setara dengan login ke akun itu: jangan dibagikan dan jangan ditaruh di repo.
+
+1. Buka satu jendela incognito baru dan login ke YouTube.
+2. Di tab yang sama buka `https://www.youtube.com/robots.txt`.
+3. Ekspor cookies `youtube.com` dengan ekstensi "Get cookies.txt LOCALLY" (Chrome) atau "cookies.txt" (Firefox), lalu tutup jendela itu dan jangan dipakai lagi. YouTube mengganti cookies di tab yang masih terbuka, jadi cookies dari jendela biasa cepat tidak berlaku.
+4. Simpan misalnya di `~/.config/youbejam/cookies.txt`, jalankan `chmod 600` pada file itu, lalu mulai server dengan `-cookies ~/.config/youbejam/cookies.txt`.
 
 ## Chat
 
@@ -69,7 +81,8 @@ cd web && npm run typecheck              # cek TypeScript
 - `web/src` — Vue 3 + TS; `api/protocol.ts` harus sama dengan `room/types.go`
 
 ## Catatan
-- mpv memutar **tanpa** JS runtime yt-dlp: dengan JS (`--js-runtimes node`) banyak URL stream ditolak 403 saat dibuka mpv/ffmpeg. Kalau video tetap gagal, server mencoba sekali lagi dengan JS runtime, baru kemudian skip. Search/metadata tetap pakai `-js-runtime`.
+- mpv memutar **tanpa** JS runtime yt-dlp: dengan JS (`--js-runtimes node`) URL stream ditolak 403 saat dibuka mpv/ffmpeg. Tanpa JS pun YouTube menolak (403) sekitar satu dari empat URL secara acak, jadi host mengunduh audio lagu yang sedang diputar dan lagu berikutnya ke `<data>/audio` (yt-dlp, dicoba ulang sampai 3 kali dengan URL baru), lalu mpv memutar file itu kalau sudah ada. Kalau URL gagal dibuka, server menunggu file itu lalu memutar dari situ, baru kemudian skip. Search/metadata tetap pakai `-js-runtime`.
+- "Sign in to confirm you're not a bot" / HTTP 429 berarti YouTube membatasi alamat IP host, bukan lagunya. Semua request ke YouTube berhenti dulu (5 menit, naik sampai 30 menit kalau masih ditolak), antrean ditahan, dan lagu lanjut otomatis. Kalau host pindah ke internet lain, restart server supaya langsung dicoba lagi.
 - Kalau suatu saat banyak video gagal lagi: `yt-dlp -U` (YouTube sering berubah).
 - EQ custom ditulis sebagai preset "Yoube Jam Custom" lalu di-load. Volume & EQ berlaku untuk semua suara di OS host. DJ EQ (low/mid/high) hanya musik: isolator lavfi di mpv (crossover 3 band 250 Hz / 2,5 kHz, 48 dB/oktaf, + limiter) yang diubah lewat `af-command`. Boost benar-benar menaikkan band-nya, Kill membisukan band sepenuhnya.
 - yt-dlp melanggar ToS YouTube; dipakai untuk keperluan pribadi di LAN.

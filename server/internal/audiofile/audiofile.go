@@ -8,6 +8,7 @@ package audiofile
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -17,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"youbejam/internal/ytgate"
 )
 
 const (
@@ -27,6 +30,10 @@ const (
 	timeout    = 4 * time.Minute
 	retryAfter = 30 * time.Second
 	tmpPrefix  = "dl-"
+	// attempts is how often one download is tried. YouTube answers a share
+	// of its stream URLs with HTTP 403 past their first bytes (about one in
+	// four, at random, December 2026); each yt-dlp run gets a fresh URL.
+	attempts = 3
 )
 
 var (
@@ -40,6 +47,8 @@ var (
 // Service downloads tracks in the background and shares one download between
 // concurrent callers.
 type Service struct {
+	Gate *ytgate.Gate // set before first use; nil = never paused
+
 	ctx context.Context
 	yt  string // yt-dlp
 	dir string
@@ -91,6 +100,10 @@ func (s *Service) Get(ctx context.Context, videoID string, duration float64) (st
 			_ = os.Chtimes(p, now, now) // recently used files outlive the sweep
 			return p, nil
 		}
+		if err := s.Gate.Check(); err != nil {
+			s.mu.Unlock()
+			return "", err
+		}
 		if time.Since(s.failed[videoID]) < retryAfter {
 			s.mu.Unlock()
 			return "", ErrUnavailable
@@ -108,6 +121,17 @@ func (s *Service) Get(ctx context.Context, videoID string, duration float64) (st
 	}
 }
 
+// Open is Get as a stream, for the services that analyse the track (bpm,
+// waveform, spectrum): they all read the one download. It fits their Source;
+// they keep to MaxDuration themselves.
+func (s *Service) Open(ctx context.Context, videoID string) (io.ReadCloser, error) {
+	p, err := s.Get(ctx, videoID, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.Open(p)
+}
+
 // Prefetch starts the download without waiting for it.
 func (s *Service) Prefetch(videoID string, duration float64) {
 	go func() {
@@ -121,7 +145,8 @@ func (s *Service) work(videoID string, c *call) {
 	defer func() {
 		s.mu.Lock()
 		delete(s.calls, videoID)
-		if c.err != nil && s.ctx.Err() == nil {
+		// a pause is not the song's fault: ask again as soon as it is over
+		if c.err != nil && s.ctx.Err() == nil && !errors.Is(c.err, ytgate.ErrBlocked) {
 			s.failed[videoID] = time.Now()
 		}
 		s.mu.Unlock()
@@ -136,25 +161,44 @@ func (s *Service) work(videoID string, c *call) {
 	}
 	c.path, c.err = s.download(videoID)
 	if c.err != nil {
-		s.log.Info("audio download failed", "video", videoID, "err", c.err)
+		s.log.Log(s.ctx, ytgate.Level(c.err), "audio download failed", "video", videoID, "err", c.err)
 		return
 	}
 	s.sweep()
 }
 
-// download fetches the audio into a temporary name, then renames it, so a
-// half-written file is never served.
+// download fetches the audio, trying again with a fresh URL when YouTube
+// refuses the stream (HTTP 403).
 func (s *Service) download(videoID string) (string, error) {
 	if err := os.MkdirAll(s.dir, 0o755); err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, timeout)
 	defer cancel()
-	// m4a (AAC) plays in every browser. No JS runtime: it gives HTTP 403 on
-	// the stream URLs, like playback.
-	cmd := exec.CommandContext(ctx, s.yt, "--no-warnings", "--ignore-config", "--no-playlist", "--quiet",
-		"-f", "ba[ext=m4a]/ba", "-o", filepath.Join(s.dir, tmpPrefix+videoID+".%(ext)s"),
-		"https://www.youtube.com/watch?v="+videoID)
+	for try := 1; ; try++ {
+		var path string
+		err := s.Gate.Do(func(extra []string) (err error) {
+			path, err = s.fetch(ctx, videoID, extra)
+			return err
+		})
+		if err == nil {
+			s.Gate.Worked()
+		}
+		if err == nil || try == attempts || ctx.Err() != nil || !strings.Contains(err.Error(), "403") {
+			return path, err
+		}
+		s.log.Info("audio download refused, trying again", "video", videoID, "try", try, "err", err)
+	}
+}
+
+// fetch runs yt-dlp once into a temporary name, then renames the file, so a
+// half-written file is never served. extra are the gate's arguments.
+func (s *Service) fetch(ctx context.Context, videoID string, extra []string) (string, error) {
+	// m4a (AAC) plays in every browser. No JS runtime: it gives a guest
+	// HTTP 403 on the stream URLs, like playback (with cookies the gate adds one).
+	args := append([]string{"--no-warnings", "--ignore-config", "--no-playlist", "--quiet",
+		"-f", "ba[ext=m4a]/ba", "-o", filepath.Join(s.dir, tmpPrefix+videoID+".%(ext)s")}, extra...)
+	cmd := exec.CommandContext(ctx, s.yt, append(args, "https://www.youtube.com/watch?v="+videoID)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		msg := strings.TrimSpace(string(out))
 		if i := strings.LastIndex(msg, "ERROR:"); i >= 0 {
@@ -181,6 +225,15 @@ func (s *Service) download(videoID string) (string, error) {
 	}
 	s.removeTemp(videoID)
 	return "", errors.New("yt-dlp wrote no audio file")
+}
+
+// Find returns the finished file of a track, "" when there is none yet. It
+// never downloads and never blocks.
+func (s *Service) Find(videoID string) string {
+	if !idRe.MatchString(videoID) {
+		return ""
+	}
+	return s.find(videoID)
 }
 
 // find returns the finished file of a track, "" when there is none.

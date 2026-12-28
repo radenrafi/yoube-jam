@@ -112,6 +112,7 @@ export interface State {
   voteMode: boolean // guests' playback commands go through a vote
   vote: Vote | null
   christmas: boolean // room-wide Christmas theme (host switch)
+  blockedUntil: number // YouTube refuses the host until then (unix ms, when it is asked again); 0 = not refused
 }
 
 export interface Video {

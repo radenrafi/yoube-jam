@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +13,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"youbejam/internal/ytgate"
 )
 
 const (
@@ -19,6 +22,7 @@ const (
 	// tracks had too few kick-driven windows to reach a confident vote.
 	analyzeSeconds = 150
 	analyzeTimeout = 90 * time.Second
+	sourceTimeout  = 4 * time.Minute // the source may still be downloading the song
 	retryFailedAt  = 10 * time.Minute
 )
 
@@ -105,11 +109,11 @@ func (s *Service) work(videoID string, duration float64) {
 	}
 	g, err := s.detect(videoID, duration)
 	if err != nil {
-		s.log.Info("bpm detect failed", "video", videoID, "err", err)
+		s.log.Log(s.ctx, ytgate.Level(err), "bpm detect failed", "video", videoID, "err", err)
 	} else if g.BPM > 0 {
 		s.log.Info("bpm detected", "video", videoID, "bpm", g.BPM, "phase", math.Round(g.Phase*1000)/1000)
 	}
-	s.finish(videoID, g, s.ctx.Err() == nil)
+	s.finish(videoID, g, s.ctx.Err() == nil && !errors.Is(err, ytgate.ErrBlocked))
 }
 
 func (s *Service) finish(videoID string, g Grid, cache bool) {
@@ -126,13 +130,15 @@ func (s *Service) finish(videoID string, g Grid, cache bool) {
 }
 
 func (s *Service) detect(videoID string, duration float64) (Grid, error) {
-	ctx, cancel := context.WithTimeout(s.ctx, analyzeTimeout)
-	defer cancel()
-	rc, err := s.src(ctx, videoID)
+	sctx, scancel := context.WithTimeout(s.ctx, sourceTimeout)
+	defer scancel()
+	rc, err := s.src(sctx, videoID)
 	if err != nil {
 		return Grid{}, fmt.Errorf("audio: %w", err)
 	}
 	defer rc.Close()
+	ctx, cancel := context.WithTimeout(s.ctx, analyzeTimeout)
+	defer cancel()
 	start := startFor(duration)
 	x, err := decode(ctx, s.ffmpeg, rc, start)
 	if err != nil {

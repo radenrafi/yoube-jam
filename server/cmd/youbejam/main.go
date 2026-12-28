@@ -39,6 +39,7 @@ import (
 	"youbejam/internal/viz"
 	"youbejam/internal/waveform"
 	"youbejam/internal/ytdlp"
+	"youbejam/internal/ytgate"
 	"youbejam/web"
 )
 
@@ -49,7 +50,8 @@ func main() {
 		video     = flag.Bool("video", false, "show the video in an mpv window on the host (with crossfade each track change opens a new window)")
 		maxHeight = flag.Int("max-height", 720, "max video height mpv fetches")
 		ytdlPath  = flag.String("ytdlp", "", "path to yt-dlp (default: search PATH and ~/.local/bin)")
-		jsRuntime = flag.String("js-runtime", "node", "JS runtime for yt-dlp search/lookup and as playback fallback (empty to skip)")
+		jsRuntime = flag.String("js-runtime", "node", "JS runtime for yt-dlp search/lookup (empty to skip)")
+		cookies   = flag.String("cookies", "", "YouTube cookies file (Netscape format), used only while YouTube refuses this address; the account may get banned, use a spare one")
 		sink      = flag.String("sink", "@DEFAULT_AUDIO_SINK@", "wpctl target for volume control")
 		eqDir     = flag.String("eq-dir", filepath.Join(home, ".local/share/easyeffects/output"), "EasyEffects output preset directory")
 		dataDir   = flag.String("data", filepath.Join(home, ".local/share/youbejam"), "where state is saved")
@@ -74,7 +76,7 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	slog.SetDefault(log)
 
-	if err := run(log, *addr, *video, *maxHeight, *ytdlPath, *jsRuntime, *sink, *eqDir, *dataDir, *token, strings.Fields(*mpvArgs), *lyricsOn, *bpmOn, *vizOn, *soundOn, *djOn, *waveOn, *barsOn, *feedOn); err != nil {
+	if err := run(log, *addr, *video, *maxHeight, *ytdlPath, *jsRuntime, *cookies, *sink, *eqDir, *dataDir, *token, strings.Fields(*mpvArgs), *lyricsOn, *bpmOn, *vizOn, *soundOn, *djOn, *waveOn, *barsOn, *feedOn); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
@@ -95,13 +97,24 @@ func findYtdlp(flagPath string) (string, error) {
 	return "", errors.New("yt-dlp tidak ditemukan; pasang atau pakai -ytdlp")
 }
 
-func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsRuntime, sink, eqDir, dataDir, token string, mpvArgs []string, lyricsOn, bpmOn, vizOn, soundOn, djOn, waveOn, barsOn, feedOn bool) error {
+func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsRuntime, cookies, sink, eqDir, dataDir, token string, mpvArgs []string, lyricsOn, bpmOn, vizOn, soundOn, djOn, waveOn, barsOn, feedOn bool) error {
 	ytdlPath, err := findYtdlp(ytdlFlag)
 	if err != nil {
 		return err
 	}
 	if _, err := exec.LookPath("mpv"); err != nil {
 		return errors.New("mpv tidak ditemukan")
+	}
+	if cookies != "" {
+		if err := ytgate.CheckCookies(cookies); err != nil {
+			return fmt.Errorf("-cookies: %w", err)
+		}
+		if fi, err := os.Stat(cookies); err == nil && fi.Mode().Perm()&0o077 != 0 {
+			log.Warn("file cookies bisa dibaca user lain, jalankan chmod 600 pada file itu")
+		}
+	}
+	if cookies != "" && jsRuntime == "" {
+		log.Warn("-cookies butuh -js-runtime: tanpa itu YouTube tidak memberi format audio ke akun")
 	}
 	if token == "" {
 		b := make([]byte, 8)
@@ -151,25 +164,32 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 		})
 	}
 
+	// one pause for everything that talks to YouTube
+	gate := ytgate.New(log)
+	gate.Cookies = cookies
+	gate.JSRuntime = jsRuntime
 	yt := ytdlp.New(ytdlPath, jsRuntime)
+	yt.Gate = gate
+
+	// Audio files: what mpv plays, what guests hear on their own device, and
+	// what bpm, waveform and spectrum analyse, so a song is downloaded once.
+	audioSvc := audiofile.NewService(ctx, yt.Path, filepath.Join(dataDir, "audio"), log)
+	audioSvc.Gate = gate
+
 	var bpmSvc *bpm.Service
 	if bpmOn {
 		if ff, err := exec.LookPath("ffmpeg"); err == nil {
 			// two workers: analysis is CPU-light and runs behind queue adds
-			bpmSvc = bpm.NewService(ctx, ff, yt.AudioStream, 2, log)
+			bpmSvc = bpm.NewService(ctx, ff, audioSvc.Open, 2, log)
 		} else {
 			log.Warn("ffmpeg tidak ditemukan, sinkron BPM mati")
 		}
 	}
 
-	// audio files for guests who listen on their own device (any song, even
-	// when YouTube refuses to embed it)
-	audioSvc := audiofile.NewService(ctx, yt.Path, filepath.Join(dataDir, "audio"), log)
-
 	var waveSvc *waveform.Service
 	if waveOn {
 		if ff, err := exec.LookPath("ffmpeg"); err == nil {
-			waveSvc = waveform.NewService(ctx, ff, yt.AudioStream, filepath.Join(dataDir, "waveform"), log)
+			waveSvc = waveform.NewService(ctx, ff, audioSvc.Open, filepath.Join(dataDir, "waveform"), log)
 		} else {
 			log.Warn("ffmpeg tidak ditemukan, waveform mati")
 		}
@@ -178,7 +198,7 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 	var specSvc *spectrum.Service
 	if barsOn {
 		if ff, err := exec.LookPath("ffmpeg"); err == nil {
-			specSvc = spectrum.NewService(ctx, ff, yt.AudioStream, filepath.Join(dataDir, "spectrum"), log)
+			specSvc = spectrum.NewService(ctx, ff, audioSvc.Open, filepath.Join(dataDir, "spectrum"), log)
 		} else {
 			log.Warn("ffmpeg tidak ditemukan, bar visualizer mati")
 		}
@@ -239,23 +259,24 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 	}
 
 	rm := room.New(ctx, room.Config{
-		Players:          decks,
-		Video:            video,
-		Yt:               yt,
-		BPM:              bpmSvc,
-		Volume:           audio.NewVolume(sink),
-		EQ:               audio.NewEQ("easyeffects", eqDir),
-		DJ:               djOn,
-		Store:            st,
-		Log:              log,
-		RetryLoadOptions: retryOpts(jsRuntime),
-		Sound:            soundFn,
-		SoundStop:        soundStop,
-		JumpscareImage:   func(name string) bool { return jumpscare.Valid(scareDir, name) },
-		JumpscareSound:   func(name string) bool { return jumpscare.ValidSound(scareDir, name) },
-		LyricsSet:        lyricsSet,
-		LyricsOffset:     lyricsOffset,
-		Build:            web.BuildID(),
+		Players:        decks,
+		Video:          video,
+		Yt:             yt,
+		BPM:            bpmSvc,
+		Volume:         audio.NewVolume(sink),
+		EQ:             audio.NewEQ("easyeffects", eqDir),
+		DJ:             djOn,
+		Store:          st,
+		Log:            log,
+		Audio:          audioSvc,
+		Blocked:        gate.Until,
+		Sound:          soundFn,
+		SoundStop:      soundStop,
+		JumpscareImage: func(name string) bool { return jumpscare.Valid(scareDir, name) },
+		JumpscareSound: func(name string) bool { return jumpscare.ValidSound(scareDir, name) },
+		LyricsSet:      lyricsSet,
+		LyricsOffset:   lyricsOffset,
+		Build:          web.BuildID(),
 	})
 	h := hub.New(rm, token, log)
 	rm.SetBroadcaster(h)
@@ -412,7 +433,9 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 		}
 		u, err := yt.VideoURL(r.Context(), it.VideoID)
 		if err != nil {
-			log.Warn("videourl", "id", it.VideoID, "err", err)
+			if !errors.Is(err, ytgate.ErrBlocked) {
+				log.Warn("videourl", "id", it.VideoID, "err", err)
+			}
 			http.Error(w, "gagal mengambil URL video", http.StatusBadGateway)
 			return
 		}
@@ -585,13 +608,6 @@ func lanURLs(port string) []string {
 		}
 	}
 	return out
-}
-
-func retryOpts(jsRuntime string) string {
-	if jsRuntime == "" {
-		return ""
-	}
-	return "ytdl-raw-options-append=js-runtimes=" + jsRuntime
 }
 
 // ipGate lets one request per gap through for each client IP.

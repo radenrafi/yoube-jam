@@ -22,6 +22,8 @@ const GROW_MS = 450
 
 const room = useRoom()
 const videoId = computed(() => room.state?.current?.videoId ?? '')
+// flips when YouTube starts or stops refusing the host: ask again for what it could not get
+const blocked = computed(() => !!room.state?.blockedUntil)
 const duration = computed(() => room.state?.current?.duration ?? 0)
 const playing = computed(() => room.state?.status === 'playing')
 const value = computed(() => props.seeking ?? room.position)
@@ -34,6 +36,7 @@ const width = ref(0)
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 let peaks: number[] | null = null
+let peaksOf = '' // the song peaks belong to
 let heights: number[] = [] // 0..1 per drawn bar
 let shownAt = 0 // when the current shape appeared, for the grow-in
 let height = 0
@@ -127,8 +130,9 @@ function schedule() {
 }
 
 watch(
-  videoId,
-  async (id) => {
+  [videoId, blocked],
+  async ([id]) => {
+    if (peaks && id === peaksOf) return // only the pause changed
     peaks = null
     loading.value = !!id && duration.value > 0
     layout()
@@ -137,6 +141,7 @@ watch(
     const p = await loadWaveform(id)
     if (id !== videoId.value) return
     peaks = p
+    peaksOf = id
     loading.value = false
     shownAt = performance.now()
     layout()
@@ -146,7 +151,8 @@ watch(
 )
 // have the next song's shape ready before it starts
 watch(
-  () => [room.state?.queue[0]?.videoId, loading.value] as const,
+  // separate sources: one getter returning an array would fire on every state patch
+  [() => room.state?.queue[0]?.videoId, loading, blocked],
   ([next, busy]) => {
     if (next && !busy && room.state?.queue[0]?.duration) void loadWaveform(next)
   },
