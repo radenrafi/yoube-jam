@@ -3,14 +3,18 @@
 // On desktop each of them is a rail item, so this page is never shown there.
 import { computed } from 'vue'
 import { unseenCount } from '../composables/news'
+import { soundboardAvailable } from '../composables/sounds'
 import { useRoom } from '../stores/room'
 import Icon from './Icon.vue'
 
-const emit = defineEmits<{ open: [id: 'audio' | 'people' | 'settings'] }>()
+const emit = defineEmits<{ open: [id: 'sound' | 'audio' | 'people' | 'settings'] }>()
 const room = useRoom()
 const people = computed(() => room.state?.members.length ?? 0)
 
 const rows = computed(() => [
+  ...(soundboardAvailable.value
+    ? [{ id: 'sound' as const, icon: 'waveform', label: 'Suara', hint: 'Putar efek suara di speaker host', badge: 0 }]
+    : []),
   { id: 'audio' as const, icon: 'sliders', label: 'Audio', hint: 'Volume host, crossfade, DJ EQ', badge: 0 },
   {
     id: 'people' as const,
