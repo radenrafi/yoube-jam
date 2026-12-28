@@ -1,13 +1,14 @@
-// Member names: plain latin letters, digits and a little punctuation, with at
-// least one letter, so nobody can join with an invisible name. Mirrors
-// server/internal/room/name.go, which has the final say.
+// Member names: any script, emoji or symbol, as long as something is visible,
+// so nobody can join with a blank name. Mirrors server/internal/room/name.go,
+// which has the final say.
 
-const VALID = /^[A-Za-z0-9 ._'-]*[A-Za-z][A-Za-z0-9 ._'-]*$/
+/** A character that draws something by itself (not a space, filler, zero width or lone combining mark). */
+const VISIBLE = /[^\p{Cc}\p{Cf}\p{Z}\p{M}\p{Default_Ignorable_Code_Point}\u2800\uFFFC\u{1D159}]/u
 
-export const NAME_RULE = 'Nama harus pakai huruf a-z (boleh ditambah angka, spasi, titik, strip).'
+export const NAME_RULE = 'Nama tidak boleh kosong atau hanya berisi karakter yang tidak terlihat.'
 
-/** The name as the server will store it, or '' when it is not allowed. */
+/** The name as the server will store it, or '' when it would show up blank. */
 export function cleanName(s: string): string {
-  const n = s.replaceAll('’', "'").trim().split(/\s+/).join(' ').slice(0, 32).trim()
-  return VALID.test(n) ? n : ''
+  const n = [...s.trim().split(/\s+/).join(' ')].slice(0, 32).join('').trim()
+  return VISIBLE.test(n) ? n : ''
 }

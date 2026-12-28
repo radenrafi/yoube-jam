@@ -58,21 +58,30 @@ func TestCleanName(t *testing.T) {
 	for in, want := range map[string]string{
 		"Budi":                  "Budi",
 		"  Budi \t Santoso ":    "Budi Santoso",
-		"Ma’ruf":                "Ma'ruf",
-		"dj_x-2.0":              "dj_x-2.0",
-		strings.Repeat("a", 40): strings.Repeat("a", 32),
+		"Budi\nx":               "Budi x",
+		strings.Repeat("é", 40): strings.Repeat("é", 32),
+		"Ma’ruf":                "Ma’ruf",
+		"José":                  "José",
+		"さくら":                   "さくら",
+		"김민수":                   "김민수",
+		"محمد":                  "محمد",
+		"🔥":                     "🔥",
+		"❤\ufe0f":               "❤\ufe0f",
+		"👨\u200d👩\u200d👧":       "👨\u200d👩\u200d👧", // joined emoji keeps its joiners
+		"꧁༺Budi༻꧂":              "꧁༺Budi༻꧂",
+		"123":                   "123",
+		"...":                   "...",
 		"":                      "",
 		"   ":                   "",
-		"\u3164":                "", // Hangul filler: looks blank
-		"\u200b\u200d":          "",
-		"\u2800":                "", // blank braille
-		"Budi\u200b":            "",
-		"\u202eBudi":            "",
-		"Вudi":                  "", // Cyrillic В
-		"🔥":                     "",
-		"123":                   "",
-		"...":                   "",
-		"Budi\nx":               "Budi x",
+		"\u3164":                "", // Hangul fillers
+		"\u115f\u1160\uffa0":    "",
+		"\u200b\u200d\ufeff":    "", // zero width
+		"\u2800 \u2800":         "", // blank braille
+		"\u202e":                "",
+		"\u00ad\u2060":          "",
+		"\ufe0f":                "",
+		"\u0301":                "", // a lone combining accent
+		"\U000e0020":            "", // tag characters
 	} {
 		got, err := cleanName(in)
 		if got != want || (err == nil) != (want != "") {

@@ -13,7 +13,7 @@ const NAME_KEY = 'yj:name'
 
 function loadName(): string {
   try {
-    // a name saved before the a-z rule may not pass it: ask again
+    // a blank-looking name saved before the check existed: ask again
     return cleanName(localStorage.getItem(NAME_KEY) ?? '')
   } catch {
     return ''
