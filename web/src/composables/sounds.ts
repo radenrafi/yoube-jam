@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { feedAvailable } from './feed'
 
 export interface Sound {
   title: string
@@ -21,8 +22,9 @@ export async function loadSoundInfo() {
   if (infoRequested) return
   infoRequested = true
   try {
-    const info = (await (await fetch('/api/info')).json()) as { soundboard?: boolean }
+    const info = (await (await fetch('/api/info')).json()) as { soundboard?: boolean; feed?: boolean }
     soundboardAvailable.value = info.soundboard === true
+    feedAvailable.value = info.feed === true
   } catch {
     infoRequested = false // offline: try again next time
   }

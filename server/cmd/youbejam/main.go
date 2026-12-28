@@ -27,6 +27,7 @@ import (
 	"youbejam/internal/audio"
 	"youbejam/internal/audiofile"
 	"youbejam/internal/bpm"
+	"youbejam/internal/feed"
 	"youbejam/internal/hub"
 	"youbejam/internal/jumpscare"
 	"youbejam/internal/lyrics"
@@ -60,6 +61,7 @@ func main() {
 		soundOn   = flag.Bool("soundboard", true, "soundboard: effects from myinstants.com played on the host (downloads mp3 files; needs pw-play or mpv)")
 		vizOn     = flag.Bool("viz", true, "send audio levels (captured from the host output with pw-record) so client backgrounds move with the music")
 		waveOn    = flag.Bool("waveform", true, "draw the seek bar from the song's audio (needs ffmpeg)")
+		feedOn    = flag.Bool("feed", true, `bagian "For you" di tab Beranda: lagu pilihan dari apa yang didengar tiap perangkat (YouTube Mix lewat yt-dlp; tidak ada data siapa pun yang disimpan di sini)`)
 		barsOn    = flag.Bool("spectrum", true, "draw the bar visualizer from the song's audio (needs ffmpeg)")
 		djOn      = flag.Bool("djeq", true, "DJ EQ: low/mid/high knobs as ffmpeg filters on the mpv decks (music only)")
 	)
@@ -72,7 +74,7 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	slog.SetDefault(log)
 
-	if err := run(log, *addr, *video, *maxHeight, *ytdlPath, *jsRuntime, *sink, *eqDir, *dataDir, *token, strings.Fields(*mpvArgs), *lyricsOn, *bpmOn, *vizOn, *soundOn, *djOn, *waveOn, *barsOn); err != nil {
+	if err := run(log, *addr, *video, *maxHeight, *ytdlPath, *jsRuntime, *sink, *eqDir, *dataDir, *token, strings.Fields(*mpvArgs), *lyricsOn, *bpmOn, *vizOn, *soundOn, *djOn, *waveOn, *barsOn, *feedOn); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
@@ -93,7 +95,7 @@ func findYtdlp(flagPath string) (string, error) {
 	return "", errors.New("yt-dlp tidak ditemukan; pasang atau pakai -ytdlp")
 }
 
-func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsRuntime, sink, eqDir, dataDir, token string, mpvArgs []string, lyricsOn, bpmOn, vizOn, soundOn, djOn, waveOn, barsOn bool) error {
+func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsRuntime, sink, eqDir, dataDir, token string, mpvArgs []string, lyricsOn, bpmOn, vizOn, soundOn, djOn, waveOn, barsOn, feedOn bool) error {
 	ytdlPath, err := findYtdlp(ytdlFlag)
 	if err != nil {
 		return err
@@ -276,8 +278,32 @@ func run(log *slog.Logger, addr string, video bool, maxHeight int, ytdlFlag, jsR
 
 	mux := http.NewServeMux()
 	mux.Handle("/ws", h)
+	if feedOn {
+		// "For you": the device sends a few weighted video and channel IDs
+		// (feed.ParseQuery bounds and validates them) and gets candidates from
+		// YouTube's mixes, ranked. Nothing is stored per device. One request
+		// per two seconds per client, since a cold one starts several yt-dlp runs.
+		feedSvc := feed.New(yt, log)
+		feedGate := newIPGate(2 * time.Second)
+		mux.HandleFunc("GET /api/feed", func(w http.ResponseWriter, r *http.Request) {
+			if !feedGate.allow(r.RemoteAddr) {
+				http.Error(w, "terlalu cepat", http.StatusTooManyRequests)
+				return
+			}
+			res := feedSvc.Build(r.Context(), feed.ParseQuery(r.URL.Query()))
+			if res.ForYou == nil {
+				res.ForYou = []feed.Item{}
+			}
+			if res.Shelves == nil {
+				res.Shelves = []feed.Shelf{}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "private, no-store")
+			_ = json.NewEncoder(w).Encode(res)
+		})
+	}
 	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
-		info := map[string]any{"urls": lanURLs(port), "lyrics": lyricsOn, "viz": vizOn, "soundboard": soundOn, "spectrum": specSvc != nil}
+		info := map[string]any{"urls": lanURLs(port), "lyrics": lyricsOn, "viz": vizOn, "soundboard": soundOn, "spectrum": specSvc != nil, "feed": feedOn}
 		if h.IsHost(r) {
 			info["hostToken"] = token
 		}

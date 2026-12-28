@@ -20,19 +20,23 @@ import ChatPanel from './components/ChatPanel.vue'
 import ChristmasBurst from './components/ChristmasBurst.vue'
 import SantaFlight from './components/SantaFlight.vue'
 import FestiveTrim from './components/FestiveTrim.vue'
+import HomePanel from './components/HomePanel.vue'
 import Icon from './components/Icon.vue'
 import TabBar, { type TabDef } from './components/TabBar.vue'
 import VoteBanner from './components/VoteBanner.vue'
 import WhatsNewDialog from './components/WhatsNewDialog.vue'
 import { channelRequest } from './composables/channel'
+import { feedAvailable } from './composables/feed'
 import { motionOK } from './composables/festive'
 import { theater } from './composables/layout'
 import { useMedia } from './composables/media'
 import { noticeVisible, unseenCount } from './composables/news'
 import { loadSoundInfo, soundboardAvailable } from './composables/sounds'
+import { useTasteTracker } from './composables/tasteTracker'
 import { useRoom } from './stores/room'
 
 const room = useRoom()
+useTasteTracker()
 onMounted(() => {
   room.connect()
   loadSoundInfo()
@@ -42,17 +46,18 @@ onMounted(() => {
 // bar. Below it: one page, the mini-player and a dock, the player in a sheet.
 const isLg = useMedia('(min-width: 1024px)')
 
-type Tab = 'queue' | 'search' | 'sound' | 'audio' | 'chat' | 'people' | 'settings' | 'more'
-const TAB_IDS: Tab[] = ['queue', 'search', 'sound', 'audio', 'chat', 'people', 'settings', 'more']
+type Tab = 'home' | 'queue' | 'search' | 'sound' | 'audio' | 'chat' | 'people' | 'settings' | 'more'
+const TAB_IDS: Tab[] = ['home', 'queue', 'search', 'sound', 'audio', 'chat', 'people', 'settings', 'more']
 // phones reach these through the dock's "Lainnya"; the rail lists them itself
-const MORE_TABS: Tab[] = ['audio', 'people', 'settings']
+const MORE_TABS: Tab[] = ['sound', 'audio', 'people', 'settings']
 const TAB_KEY = 'yj:tab'
 function savedTab(): Tab {
   try {
     const t = localStorage.getItem(TAB_KEY) as Tab | null
-    return t && TAB_IDS.includes(t) ? t : 'queue'
+    // a new device opens on Beranda (when the server has it, see activeTab)
+    return t && TAB_IDS.includes(t) ? t : 'home'
   } catch {
-    return 'queue'
+    return 'home'
   }
 }
 const tab = ref<Tab>(savedTab())
@@ -60,12 +65,13 @@ const tab = ref<Tab>(savedTab())
 const queueCount = computed(() => room.state?.queue.length ?? 0)
 const mainTabs = computed<TabDef[]>(() => {
   const all: TabDef[] = [
+    { id: 'home', label: 'Beranda', icon: 'home' },
     { id: 'queue', label: 'Antrian', icon: 'list', badge: queueCount.value },
     { id: 'search', label: 'Cari', icon: 'search' },
     { id: 'sound', label: 'Suara', icon: 'waveform' },
     { id: 'chat', label: 'Chat', icon: 'chat', badge: room.chatUnread.length },
   ]
-  return all.filter((t) => t.id !== 'sound' || soundboardAvailable.value)
+  return all.filter((t) => (t.id !== 'sound' || soundboardAvailable.value) && (t.id !== 'home' || feedAvailable.value))
 })
 const railTabs = computed<TabDef[]>(() => {
   const chat = mainTabs.value.findIndex((t) => t.id === 'chat')
@@ -77,13 +83,15 @@ const railTabs = computed<TabDef[]>(() => {
     { id: 'settings', label: 'Setelan', icon: 'settings', badge: unseenCount.value, divider: true },
   ]
 })
+// the dock has room for five: Suara moves to "Lainnya" on phones
 const dockTabs = computed<TabDef[]>(() => [
-  ...mainTabs.value,
+  ...mainTabs.value.filter((t) => t.id !== 'sound'),
   { id: 'more', label: 'Lainnya', icon: 'more', badge: unseenCount.value },
 ])
 const activeTab = computed<Tab>({
   get: () => {
     if (tab.value === 'sound' && !soundboardAvailable.value) return 'search'
+    if (tab.value === 'home' && !feedAvailable.value) return 'queue'
     // "Lainnya" is a phone page; on desktop its nearest match is Setelan
     return tab.value === 'more' && isLg.value ? 'settings' : tab.value
   },
@@ -302,6 +310,7 @@ function rename() {
           >
             <Icon name="chevronLeft" :size="18" class="shrink-0" />Lainnya
           </button>
+          <HomePanel v-if="feedAvailable" v-show="activeTab === 'home'" :active="activeTab === 'home' && !theaterOn" @search="goSearch" />
           <QueuePanel v-show="activeTab === 'queue'" @search="goSearch" />
           <SearchPanel v-show="activeTab === 'search'" ref="search" />
           <SoundboardPanel v-if="soundboardAvailable" v-show="activeTab === 'sound'" />

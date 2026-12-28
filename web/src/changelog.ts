@@ -16,6 +16,15 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 11,
+    date: '2026-12-28',
+    items: [
+      'Tab Beranda baru: "Untuk kamu" menyarankan lagu dari apa yang kamu putar, antre, dan lewati. Belajarnya hanya di perangkat ini.',
+      'Ketuk x di sebuah saran untuk bilang "tidak tertarik": lagu itu, dan setelah dua kali artisnya, tidak muncul lagi. Di bagian bawah Beranda kamu bisa menghapus yang sudah dipelajari atau mematikan belajar.',
+      'Di HP, Suara pindah ke Lainnya supaya Beranda dapat tempat.',
+    ],
+  },
+  {
     id: 10,
     date: '2026-12-16',
     items: [
