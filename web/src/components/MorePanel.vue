@@ -3,14 +3,18 @@
 // On desktop each of them is a rail item, so this page is never shown there.
 import { computed } from 'vue'
 import { unseenCount } from '../composables/news'
+import { soundboardAvailable } from '../composables/sounds'
 import { useRoom } from '../stores/room'
 import Icon from './Icon.vue'
 
-const emit = defineEmits<{ open: [id: 'audio' | 'people' | 'settings'] }>()
+const emit = defineEmits<{ open: [id: 'sound' | 'audio' | 'people' | 'settings'] }>()
 const room = useRoom()
 const people = computed(() => room.state?.members.length ?? 0)
 
 const rows = computed(() => [
+  ...(soundboardAvailable.value
+    ? [{ id: 'sound' as const, icon: 'waveform', label: 'Sounds', hint: 'Play effects on the host speaker', badge: 0 }]
+    : []),
   // a room without a host speaker has no volume or EQ, only the crossfade
   { id: 'audio' as const, icon: 'sliders', label: 'Audio', hint: room.state?.headless ? 'Crossfade, BPM sync' : 'Volume host, crossfade, DJ EQ', badge: 0 },
   {

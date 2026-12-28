@@ -58,6 +58,7 @@ type Client struct {
 	chPages ttlCache[chanPage]
 	chInfo  ttlCache[ChannelHit]
 	handles ttlCache[string]
+	mixes   ttlCache[[]Video]
 }
 
 // ttlCache is a small expiring cache. The zero value is ready to use.

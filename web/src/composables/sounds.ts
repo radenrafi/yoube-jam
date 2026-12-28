@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { apiUrl } from '../api/base'
+import { feedAvailable } from './feed'
 
 export interface Sound {
   title: string
@@ -15,15 +16,17 @@ export function fmtDuration(sec: number): string {
 }
 
 // The host can switch the soundboard off with -soundboard=false (or lacks
-// pw-play and mpv); /api/info says so.
+// pw-play and mpv); /api/info says so. The same reply says whether the "For
+// you" feed is on.
 export const soundboardAvailable = ref(false)
 let infoRequested = false
 export async function loadSoundInfo() {
   if (infoRequested) return
   infoRequested = true
   try {
-    const info = (await (await fetch(apiUrl('/api/info'))).json()) as { soundboard?: boolean }
+    const info = (await (await fetch(apiUrl('/api/info'))).json()) as { soundboard?: boolean; feed?: boolean }
     soundboardAvailable.value = info.soundboard === true
+    feedAvailable.value = info.feed === true
   } catch {
     infoRequested = false // offline: try again next time
   }

@@ -16,6 +16,15 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    id: 14,
+    date: '2026-12-28',
+    items: [
+      'New Home tab: "For you" suggests songs from what you play, what you queue and what you skip. It learns on this device only.',
+      'Tap the x on a suggestion to say "not interested": that song and, after two, that artist stop coming back. You can erase what it learned, or turn learning off, at the bottom of Home.',
+      'On phones, Sounds moved into More to make room for Home.',
+    ],
+  },
+  {
     id: 13,
     date: '2026-12-17',
     items: [

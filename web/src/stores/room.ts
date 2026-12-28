@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { AuditEntry, ChannelSort, ChatMessage, CommandType, Commands, LockKey, ServerMessage, State, SearchResult, ToastKind } from '../api/protocol'
+import type { AddItem, AuditEntry, ChannelSort, ChatMessage, CommandType, Commands, LockKey, ServerMessage, State, SearchResult, ToastKind } from '../api/protocol'
 import { Socket, wsURL } from '../api/ws'
 import { noticeFestive } from '../composables/festive'
 import { receiveScare } from '../composables/jumpscare'
 import { startPresence } from '../composables/presence'
+import { noteQueued } from '../composables/taste'
 import { pushViz } from '../composables/viz'
 
 const NAME_KEY = 'yj:name'
@@ -103,7 +104,19 @@ export const useRoom = defineStore('room', () => {
   const socket = new Socket(wsURL())
 
   function send<T extends CommandType>(type: T, ...payload: Commands[T] extends undefined ? [] : [Commands[T]]) {
-    if (!socket.send(type, ...payload)) toast('Not connected to the server', 'error')
+    if (!socket.send(type, ...payload)) {
+      toast('Not connected to the server', 'error')
+      return
+    }
+    // songs this device queues are the clearest sign of what it likes
+    if (type === 'queue.add' || type === 'queue.addMany') {
+      const p = payload[0] as Commands['queue.add'] & Commands['queue.addMany']
+      const songs = type === 'queue.addMany' ? (p.items ?? []) : p.videoId ? [p as AddItem] : []
+      noteQueued(
+        songs.map((x) => ({ videoId: x.videoId, title: x.title, channel: x.channel, channelId: x.channelId, duration: x.duration })),
+        !!p.next,
+      )
+    }
   }
 
   let toastSeq = 0
