@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,10 +54,39 @@ func isLoopback(remoteAddr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// IsHost reports whether the request comes from the host machine or carries
-// the host token.
+// isLocalHost reports whether a Host header names this machine. A page on a
+// domain that was pointed at 127.0.0.1 (DNS rebinding) still sends its own name.
+func isLocalHost(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = strings.Trim(hostport, "[]")
+	}
+	return strings.EqualFold(host, "localhost") || isLoopback(host)
+}
+
+// forwardedFromOutside reports whether a proxy on this machine (the Vite dev
+// server, a tunnel) relays the request for another device. Clients can fake
+// these headers, so they may only ever take the host role away.
+func forwardedFromOutside(r *http.Request) bool {
+	if len(r.Header.Values("Forwarded")) > 0 {
+		return true
+	}
+	for _, v := range r.Header.Values("X-Forwarded-For") {
+		for hop := range strings.SplitSeq(v, ",") {
+			if !isLoopback(strings.TrimSpace(hop)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// IsHost reports whether the request carries the host token or comes from a
+// browser on the host machine. A loopback address alone does not prove the
+// latter: see isLocalHost and forwardedFromOutside. Pages of other sites are
+// stopped by the Origin check in ServeHTTP.
 func (h *Hub) IsHost(r *http.Request) bool {
-	if isLoopback(r.RemoteAddr) {
+	if isLoopback(r.RemoteAddr) && isLocalHost(r.Host) && !forwardedFromOutside(r) {
 		return true
 	}
 	t := r.URL.Query().Get("token")
@@ -64,11 +94,11 @@ func (h *Hub) IsHost(r *http.Request) bool {
 }
 
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		// LAN app opened via IP or hostname; any origin is fine.
-		InsecureSkipVerify: true,
-	})
+	// The default options refuse an Origin that differs from Host, so a page of
+	// another site open on the host cannot connect. Any LAN IP or hostname works.
+	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
+		h.log.Warn("websocket refused", "addr", r.RemoteAddr, "err", err)
 		return
 	}
 	conn.SetReadLimit(64 * 1024)
