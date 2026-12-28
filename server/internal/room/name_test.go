@@ -1,6 +1,9 @@
 package room
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func nameRoom() (*Room, *recOut) {
 	r := testRoom()
@@ -48,5 +51,42 @@ func TestNameSameIPReconnect(t *testing.T) {
 	}
 	if r.member("a2").Name != "Ani" || out.count("a2", "nameTaken") != 0 {
 		t.Fatalf("reconnect lost its name: %q %v", r.member("a2").Name, out.sent)
+	}
+}
+
+func TestCleanName(t *testing.T) {
+	for in, want := range map[string]string{
+		"Budi":                  "Budi",
+		"  Budi \t Santoso ":    "Budi Santoso",
+		"Ma’ruf":                "Ma'ruf",
+		"dj_x-2.0":              "dj_x-2.0",
+		strings.Repeat("a", 40): strings.Repeat("a", 32),
+		"":                      "",
+		"   ":                   "",
+		"\u3164":                "", // Hangul filler: looks blank
+		"\u200b\u200d":          "",
+		"\u2800":                "", // blank braille
+		"Budi\u200b":            "",
+		"\u202eBudi":            "",
+		"Вudi":                  "", // Cyrillic В
+		"🔥":                     "",
+		"123":                   "",
+		"...":                   "",
+		"Budi\nx":               "Budi x",
+	} {
+		got, err := cleanName(in)
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("cleanName(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+}
+
+func TestBlankNameRefused(t *testing.T) {
+	r, _ := nameRoom()
+	if err := send(r, "a", "join", `{"name":"\u3164"}`); err == nil {
+		t.Fatal("invisible name accepted")
+	}
+	if n := r.member("a").Name; n != "Ani" {
+		t.Fatalf("name changed to %q", n)
 	}
 }

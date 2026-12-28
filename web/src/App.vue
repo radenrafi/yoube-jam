@@ -30,6 +30,7 @@ import { feedAvailable } from './composables/feed'
 import { motionOK } from './composables/festive'
 import { theater } from './composables/layout'
 import { useMedia } from './composables/media'
+import { cleanName, NAME_RULE } from './composables/name'
 import { noticeVisible, unseenCount } from './composables/news'
 import { loadSoundInfo, soundboardAvailable } from './composables/sounds'
 import { useTasteTracker } from './composables/tasteTracker'
@@ -200,6 +201,10 @@ const nameErr = ref('')
 const nameTakenMsg = (n: string) => `Nama "${n.trim()}" sudah dipakai, coba yang lain.`
 function saveName() {
   if (!nameInput.value.trim()) return
+  if (!cleanName(nameInput.value)) {
+    nameErr.value = NAME_RULE
+    return
+  }
   if (room.isNameTaken(nameInput.value)) {
     nameErr.value = nameTakenMsg(nameInput.value)
     return

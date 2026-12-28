@@ -4,6 +4,7 @@ import type { AddItem, AuditEntry, ChannelSort, ChatMessage, CommandType, Comman
 import { Socket, wsURL } from '../api/ws'
 import { noticeFestive } from '../composables/festive'
 import { receiveScare } from '../composables/jumpscare'
+import { cleanName } from '../composables/name'
 import { startPresence } from '../composables/presence'
 import { noteQueued } from '../composables/taste'
 import { pushViz } from '../composables/viz'
@@ -12,7 +13,8 @@ const NAME_KEY = 'yj:name'
 
 function loadName(): string {
   try {
-    return localStorage.getItem(NAME_KEY) ?? ''
+    // a name saved before the a-z rule may not pass it: ask again
+    return cleanName(localStorage.getItem(NAME_KEY) ?? '')
   } catch {
     return ''
   }
@@ -265,17 +267,20 @@ export const useRoom = defineStore('room', () => {
 
   /** Another member already uses n (case-insensitive). The server re-checks. */
   function isNameTaken(n: string): boolean {
-    const want = n.trim().slice(0, 32).toLocaleLowerCase()
+    const want = cleanName(n).toLocaleLowerCase()
     // our own name may still sit on our old connection after a reconnect; the server knows better
     if (!want || want === name.value.toLocaleLowerCase()) return false
     return !!state.value?.members.some((m) => m.id !== memberId.value && m.name.trim().toLocaleLowerCase() === want)
   }
 
+  /** n must pass cleanName; anything else is ignored. */
   function setName(n: string) {
+    const clean = cleanName(n)
+    if (!clean) return
     nameTaken.value = ''
     namePrev = name.value
-    storeName(n.trim().slice(0, 32))
-    if (name.value) socket.send('join', { name: name.value })
+    storeName(clean)
+    socket.send('join', { name: clean })
   }
 
   /** Expected playback position (seconds). Pass `now` to make it reactive. */

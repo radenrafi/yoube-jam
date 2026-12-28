@@ -1016,18 +1016,16 @@ func (r *Room) handle(clientID string, env Envelope) (err error) {
 		if err != nil {
 			return err
 		}
-		name := strings.TrimSpace(p.Name)
-		if len([]rune(name)) > 32 {
-			name = string([]rune(name)[:32])
+		name, err := cleanName(p.Name)
+		if err != nil {
+			return err
 		}
-		if name != "" && r.nameTaken(clientID, name) {
+		if r.nameTaken(clientID, name) {
 			r.out.Send(clientID, Encode("nameTaken", map[string]any{"name": name}))
 			return nil
 		}
-		if name != "" {
-			m.Name = name
-			r.mark("members")
-		}
+		m.Name = name
+		r.mark("members")
 
 	case "search":
 		p, err := decode[struct {
