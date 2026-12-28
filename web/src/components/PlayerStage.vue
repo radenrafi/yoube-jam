@@ -264,9 +264,8 @@ onBeforeUnmount(() => {
           :class="theater ? 'col-start-1 row-start-2 mx-auto w-[min(100%,calc((100dvh-22rem)*16/9))]' : ''"
         />
 
-        <!-- phone sheet and theater: under the title (desktop has it above "Berikutnya") -->
+        <!-- right under the title, in the sheet, the column and the theater -->
         <SpectrumBars
-          v-if="sheet || theater"
           class="shrink-0 px-1"
           :class="theater ? 'col-start-1 row-start-3 mx-auto w-[min(100%,calc((100dvh-22rem)*16/9))]' : ''"
         />
@@ -277,9 +276,8 @@ onBeforeUnmount(() => {
           :class="theater ? 'col-start-2 row-span-2 row-start-1 min-h-0' : 'min-h-[9rem] flex-1'"
         />
 
-        <!-- mt-auto: it keeps its place at the foot whether or not the lyrics are open; the bars sit right above its divider -->
+        <!-- mt-auto: it keeps its place at the foot whether or not the lyrics are open -->
         <div v-if="!sheet && !theater" class="mt-auto shrink-0">
-          <SpectrumBars class="px-1 pb-3" />
           <UpNextList v-if="listFits" class="border-t border-line pt-1" :max="upNextMax" @queue="emit('queue')" />
         </div>
 

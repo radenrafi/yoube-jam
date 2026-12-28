@@ -93,7 +93,12 @@ chmod 600 "$ENVF"
 plist > "$PLIST"
 plutil -lint "$PLIST" >/dev/null
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+# bootout returns before the label is gone: bootstrapping too early fails (exit 5)
+for _ in $(seq 1 30); do
+  launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.5
+done
+launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || { sleep 2; launchctl bootstrap "gui/$(id -u)" "$PLIST"; }
 launchctl kickstart -k "gui/$(id -u)/$LABEL"
 
 for _ in $(seq 1 20); do
